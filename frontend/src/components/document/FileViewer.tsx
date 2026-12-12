@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api, errorMessage, type DocumentOut, type PageOut } from "@/lib/api";
-import { Badge, Empty, ErrorBox, Loading, Tabs } from "@/components/ui";
+import { cx } from "@/lib/format";
+import { Icon } from "@/components/Icon";
+import { buttonClass, Chip, EmptyState, ErrorBox, Loading, Tabs } from "@/components/ui";
 
 type Tab = "original" | "text";
 
@@ -13,11 +15,13 @@ function viewerKind(doc: DocumentOut): "pdf" | "image" | "none" {
   return "none"; // TIFF and spreadsheets: show extracted text instead
 }
 
+const VIEW_HEIGHT = "h-[62vh] sm:h-[min(78vh,960px)]";
+
 function OriginalFile({ doc }: { doc: DocumentOut }) {
   const kind = viewerKind(doc);
   const [state, setState] = useState<{ id: string; url?: string; error?: string } | null>(null);
 
-  // Fetch as a blob (so the X-API-Key header can be sent) and show it from an object URL.
+  // Fetched as a blob (so the X-API-Key header can be sent) and shown from a local object URL.
   useEffect(() => {
     if (kind === "none") return;
     const ctrl = new AbortController();
@@ -39,79 +43,98 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
 
   if (kind === "none") return null;
   const current = state?.id === doc.id ? state : null;
-  if (current?.error) return <ErrorBox message={`Could not load the original file: ${current.error}`} />;
-  if (!current?.url) return <Loading label="Loading original file…" />;
+  if (current?.error) return <ErrorBox message={`The original file could not be loaded: ${current.error}`} />;
+  if (!current?.url) {
+    return (
+      <div className={cx("grid place-items-center rounded-xl bg-ink-50", VIEW_HEIGHT)}>
+        <Loading label="Loading the original…" />
+      </div>
+    );
+  }
   if (kind === "pdf") {
     return (
       <iframe
         src={current.url}
         title={`Original document: ${doc.filename}`}
-        className="h-[75vh] w-full rounded-md border border-slate-200 bg-slate-100"
+        className={cx("w-full rounded-xl border border-line bg-ink-50", VIEW_HEIGHT)}
       />
     );
   }
   return (
-    // Object URLs of user uploads are not suitable for next/image optimisation.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={current.url}
-      alt={`Original document: ${doc.filename}`}
-      className="max-h-[75vh] w-full rounded-md border border-slate-200 bg-slate-100 object-contain"
-    />
+    <div className={cx("scrollbar-thin overflow-auto rounded-xl border border-line bg-[repeating-conic-gradient(var(--color-ink-50)_0_25%,white_0_50%)] bg-[length:16px_16px] p-3", VIEW_HEIGHT)}>
+      {/* Object URLs of user uploads are not suitable for next/image optimisation. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={current.url} alt={`Original document: ${doc.filename}`} className="mx-auto h-auto max-w-full rounded-md shadow-[var(--shadow-raised)]" />
+    </div>
   );
 }
 
 /** Downloads through fetch (not a plain link) so the X-API-Key header is sent when auth is on. */
-function DownloadButton({ doc }: { doc: DocumentOut }) {
+export function DownloadButton({ doc, className }: { doc: DocumentOut; className?: string }) {
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const download = async () => {
     setError(null);
+    setBusy(true);
     try {
       const blob = await api.getFileBlob(doc.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = doc.filename;
+      a.rel = "noopener";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e: unknown) {
       setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <>
-      <button type="button" onClick={download} className="text-blue-700 underline">
-        Download original
+    <span className="inline-flex flex-col items-stretch sm:items-end">
+      <button type="button" onClick={download} disabled={busy} className={className ?? `${buttonClass("secondary")} w-full sm:w-auto`}>
+        <Icon name="download" size={16} />
+        {busy ? "Preparing…" : "Download"}
       </button>
-      {error && <span className="ml-2 text-red-700">({error})</span>}
-    </>
+      {error && <span className="mt-1 text-xs text-red-700">{error}</span>}
+    </span>
   );
 }
 
+const METHOD_LABEL: Record<string, string> = {
+  text: "Digital text",
+  ocr: "OCR (Tesseract)",
+  vision: "AI vision",
+  spreadsheet: "Spreadsheet",
+  failed: "Could not read",
+};
+
 export function PagesText({ pages, loading, error }: { pages: PageOut[] | undefined; loading: boolean; error?: string }) {
   if (error) return <ErrorBox message={error} />;
-  if (loading) return <Loading label="Loading extracted text…" />;
-  if (!pages || pages.length === 0) return <Empty>No extracted text yet.</Empty>;
+  if (loading) return <Loading label="Loading the extracted text…" />;
+  if (!pages || pages.length === 0) return <EmptyState icon="file" compact title="No text yet">Text appears here once the document has been read.</EmptyState>;
   return (
-    <div className="max-h-[75vh] space-y-3 overflow-y-auto pr-1">
-      {pages.map((p) => (
-        <article key={`${p.page_number}-${p.sheet_name ?? ""}`} className="rounded-md border border-slate-200">
-          <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">
-              {p.sheet_name ? `Sheet "${p.sheet_name}"` : `Page ${p.page_number}`}
-            </span>
-            <Badge value={p.method === "failed" ? "failed" : "info"} label={p.method} />
-            {p.ocr_confidence !== null && (
-              <span title="Mean Tesseract word confidence">
-                OCR confidence {Math.round(p.ocr_confidence <= 1 ? p.ocr_confidence * 100 : p.ocr_confidence)}%
-              </span>
-            )}
-          </header>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs leading-relaxed text-slate-800">
-            {p.text || "(empty)"}
-          </pre>
-        </article>
-      ))}
+    <div className={cx("scrollbar-thin space-y-3 overflow-y-auto pr-1", VIEW_HEIGHT)}>
+      {pages.map((p) => {
+        const conf = p.ocr_confidence === null ? null : Math.round(p.ocr_confidence <= 1 ? p.ocr_confidence * 100 : p.ocr_confidence);
+        return (
+          <article key={`${p.page_number}-${p.sheet_name ?? ""}`} className="overflow-hidden rounded-xl border border-line">
+            <header className="flex flex-wrap items-center gap-2 border-b border-line bg-ink-50/60 px-3.5 py-2 text-xs">
+              <span className="font-semibold text-ink-800">{p.sheet_name ? `Sheet “${p.sheet_name}”` : `Page ${p.page_number}`}</span>
+              <Chip className={p.method === "failed" ? "bg-red-50 text-red-700 ring-red-100" : undefined}>{METHOD_LABEL[p.method] ?? p.method}</Chip>
+              {conf !== null && (
+                <span className="ml-auto text-ink-500" title="Average OCR word confidence">
+                  {conf}% OCR confidence
+                </span>
+              )}
+            </header>
+            <pre className="scrollbar-thin max-h-[28rem] overflow-auto whitespace-pre-wrap break-words bg-white p-4 font-mono text-[12px] leading-relaxed text-ink-700">
+              {p.text || "(this page has no text)"}
+            </pre>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -128,32 +151,30 @@ export function FileViewer({ doc, pages, pagesLoading, pagesError }: {
   const isSheet = ["xlsx", "xls", "csv"].includes(doc.file_type);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Tabs<Tab>
         label="Document view"
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "original", label: "Original" },
-          { id: "text", label: `Extracted text${pages ? ` (${pages.length})` : ""}` },
+          { id: "original", label: isSheet ? "Sheets" : "Original" },
+          { id: "text", label: `What the system read${pages ? ` · ${pages.length}` : ""}` },
         ]}
       />
-      {tab === "original" ? (
-        kind === "none" ? (
-          <div className="space-y-3">
-            <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">
-              {isTiff
-                ? "TIFF images cannot be displayed by browsers — showing the OCR text instead."
-                : isSheet
-                  ? "Spreadsheet contents as extracted per sheet."
-                  : "This file type cannot be previewed — showing the extracted text."}{" "}
-              <DownloadButton doc={doc} />
-            </p>
-            <PagesText pages={pages} loading={pagesLoading} error={pagesError} />
-          </div>
-        ) : (
-          <OriginalFile doc={doc} />
-        )
+      {tab === "original" && kind === "none" ? (
+        <div className="space-y-3">
+          <p className="flex items-start gap-2 rounded-xl bg-tide-50 px-3.5 py-2.5 text-xs text-tide-700">
+            <Icon name="info" size={16} className="mt-px shrink-0" />
+            {isTiff
+              ? "Browsers can't display TIFF images, so the text read from each page is shown instead. Use Download to see the original."
+              : isSheet
+                ? "Spreadsheet contents, sheet by sheet, exactly as they were read."
+                : "This file type can't be previewed; showing the text that was read from it."}
+          </p>
+          <PagesText pages={pages} loading={pagesLoading} error={pagesError} />
+        </div>
+      ) : tab === "original" ? (
+        <OriginalFile doc={doc} />
       ) : (
         <PagesText pages={pages} loading={pagesLoading} error={pagesError} />
       )}
