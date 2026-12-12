@@ -1,17 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { api, DOC_STATUSES, errorMessage, FILE_TYPES, isActiveStatus } from "@/lib/api";
+import { api, errorMessage, FILE_TYPES, isActiveStatus, type DocStatus } from "@/lib/api";
 import { useApi, useInterval } from "@/lib/useApi";
 import { DocumentsTable } from "@/components/dashboard/DocumentsTable";
 import { StatsCards } from "@/components/dashboard/StatsCards";
 import { UploadZone } from "@/components/dashboard/UploadZone";
-import { buttonClass, Card, Empty, ErrorBox, inputClass, Loading } from "@/components/ui";
+import { Icon } from "@/components/Icon";
+import {
+  Alert,
+  buttonClass,
+  Card,
+  EmptyState,
+  ErrorBox,
+  inputClass,
+  PageHeader,
+  FilterTabs,
+  selectClass,
+  SkeletonRows,
+} from "@/components/ui";
 
 const PAGE_SIZE = 25;
+type StatusFilter = "" | DocStatus;
 
-export default function DashboardPage() {
-  const [status, setStatus] = useState("");
+export default function DocumentsPage() {
+  const [status, setStatus] = useState<StatusFilter>("");
   const [fileType, setFileType] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
@@ -19,8 +32,7 @@ export default function DashboardPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const stats = useApi("stats", api.stats);
-  const anyActive =
-    (stats.data?.by_status.queued ?? 0) + (stats.data?.by_status.processing ?? 0) > 0;
+  const anyActive = (stats.data?.by_status.queued ?? 0) + (stats.data?.by_status.processing ?? 0) > 0;
 
   const listKey = JSON.stringify({ status, fileType, query, offset });
   const docs = useApi(`docs:${listKey}`, () =>
@@ -29,7 +41,7 @@ export default function DashboardPage() {
   const listActive = docs.data?.items.some((d) => isActiveStatus(d.status)) ?? false;
   const polling = anyActive || listActive;
 
-  // Poll every 2s while anything is queued/processing; stops automatically when nothing is.
+  // Poll every 2 s while anything is queued or processing; stops on its own when nothing is.
   useInterval(() => {
     stats.reload();
     docs.reload();
@@ -40,12 +52,17 @@ export default function DashboardPage() {
     docs.reload();
   }
 
+  function filterBy(next: StatusFilter) {
+    setStatus(next);
+    setOffset(0);
+  }
+
   async function reprocessFailed() {
     setBulkBusy(true);
     setBulkMsg(null);
     try {
       const ids = await api.reprocessFailed();
-      setBulkMsg({ ok: true, text: ids.length ? `Re-queued ${ids.length} failed document(s).` : "No failed documents." });
+      setBulkMsg({ ok: true, text: ids.length ? `${ids.length} failed document${ids.length === 1 ? " was" : "s were"} sent back to the queue.` : "There are no failed documents." });
       refresh();
     } catch (e) {
       setBulkMsg({ ok: false, text: errorMessage(e) });
@@ -54,143 +71,174 @@ export default function DashboardPage() {
     }
   }
 
-  const failedCount = stats.data?.by_status.failed ?? 0;
+  const by = stats.data?.by_status ?? {};
+  const failedCount = by.failed ?? 0;
+  const reviewCount = stats.data?.invoices_needing_review ?? 0;
   const total = docs.data?.total ?? 0;
+  const filtered = Boolean(status || fileType || query);
+
+  const statusOptions: { id: StatusFilter; label: string; count?: number; dot?: string }[] = [
+    { id: "", label: "All documents", count: stats.data?.documents },
+    { id: "needs_review", label: "Needs review", count: by.needs_review ?? 0, dot: "bg-amber-500" },
+    { id: "completed", label: "Completed", count: by.completed ?? 0, dot: "bg-emerald-500" },
+    { id: "processing", label: "Processing", count: by.processing ?? 0, dot: "bg-tide-500" },
+    { id: "queued", label: "Queued", count: by.queued ?? 0, dot: "bg-ink-300" },
+    { id: "failed", label: "Failed", count: failedCount, dot: "bg-red-500" },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-slate-500">Upload invoices, track processing and open documents for review.</p>
-      </div>
-
-      {stats.error && <ErrorBox message={stats.error} onRetry={stats.reload} />}
-      <StatsCards stats={stats.data} />
-
-      <Card title="Upload documents">
-        <UploadZone onUploaded={refresh} />
-      </Card>
-
-      <Card
-        title={
-          <span className="flex items-center gap-2">
-            Documents
-            {polling && <span className="text-xs font-normal text-blue-600">· live updating</span>}
-          </span>
-        }
+    <div className="space-y-7">
+      <PageHeader
+        eyebrow="Workspace"
+        title="Documents"
+        description="Upload invoices in any format. Each one is read, checked against its own numbers, and sent to you only when something needs a person."
         actions={
           <>
-            <button type="button" className={buttonClass("secondary", "sm")} onClick={refresh}>
-              Refresh
-            </button>
-            <button
-              type="button"
-              className={buttonClass("danger", "sm")}
-              onClick={reprocessFailed}
-              disabled={bulkBusy || failedCount === 0}
-              title={failedCount === 0 ? "No failed documents" : undefined}
-            >
-              {bulkBusy ? "Re-queuing…" : `Reprocess all failed${failedCount ? ` (${failedCount})` : ""}`}
+            {failedCount > 0 && (
+              <button type="button" className={buttonClass("danger")} onClick={reprocessFailed} disabled={bulkBusy}>
+                <Icon name="refresh" size={16} />
+                {bulkBusy ? "Re-queuing…" : `Retry ${failedCount} failed`}
+              </button>
+            )}
+            <button type="button" className={buttonClass("secondary")} onClick={refresh} aria-label="Refresh">
+              <Icon name="refresh" size={16} />
+              <span className="max-sm:hidden">Refresh</span>
             </button>
           </>
         }
-      >
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <div className="w-44">
-            <label htmlFor="f-status" className="mb-1 block text-xs font-medium text-slate-600">Status</label>
-            <select
-              id="f-status"
-              className={inputClass}
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setOffset(0);
-              }}
-            >
-              <option value="">All statuses</option>
-              {DOC_STATUSES.map((s) => (
-                <option key={s} value={s}>{s.replace("_", " ")}</option>
-              ))}
-            </select>
+      />
+
+      {stats.error && <ErrorBox message={stats.error} onRetry={stats.reload} />}
+      {bulkMsg && (bulkMsg.ok ? <Alert tone="success">{bulkMsg.text}</Alert> : <ErrorBox message={bulkMsg.text} />)}
+
+      {reviewCount > 0 && status !== "needs_review" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-ember-200 bg-gradient-to-r from-ember-50 to-white px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ember-500 text-white shadow-sm">
+              <Icon name="pencil" size={19} />
+            </span>
+            <div>
+              <p className="font-display font-semibold text-ink-900">
+                {reviewCount} invoice{reviewCount === 1 ? " is" : "s are"} waiting for your review
+              </p>
+              <p className="text-sm text-ink-500">A number didn&apos;t add up, a field was missing, or the AI wasn&apos;t sure.</p>
+            </div>
           </div>
-          <div className="w-36">
-            <label htmlFor="f-type" className="mb-1 block text-xs font-medium text-slate-600">File type</label>
+          <button type="button" className={buttonClass("primary")} onClick={() => filterBy("needs_review")}>
+            Review now <Icon name="arrowRight" size={16} />
+          </button>
+        </div>
+      )}
+
+      <StatsCards stats={stats.data} />
+
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <Card id="upload" title="Upload" description="Processing starts as soon as files arrive." className="xl:sticky xl:top-8">
+          <UploadZone onUploaded={refresh} />
+        </Card>
+
+        <Card
+          flush
+          title={
+            <span className="flex items-center gap-2">
+              All documents
+              {polling && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ember-50 px-2 py-0.5 text-xs font-semibold text-ember-700">
+                  <span aria-hidden className="live-dot h-1.5 w-1.5 rounded-full bg-ember-500" /> Live
+                </span>
+              )}
+            </span>
+          }
+          description={docs.data ? `${total} document${total === 1 ? "" : "s"}${filtered ? " match these filters" : ""}` : undefined}
+        >
+          <div className="border-b border-line px-3">
+            <FilterTabs<StatusFilter> label="Filter by status" value={status} onChange={filterBy} options={statusOptions} />
+          </div>
+          <div className="flex flex-col gap-2 border-b border-line bg-paper/50 px-5 py-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1 sm:max-w-xs">
+              <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input
+                aria-label="Filter by file name"
+                className={`${inputClass} h-9 bg-white pl-9`}
+                value={query}
+                maxLength={200}
+                placeholder="Search file names…"
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setOffset(0);
+                }}
+              />
+            </div>
             <select
-              id="f-type"
-              className={inputClass}
+              aria-label="Filter by file type"
+              className={`${selectClass} h-9 sm:w-36`}
               value={fileType}
               onChange={(e) => {
                 setFileType(e.target.value);
                 setOffset(0);
               }}
             >
-              <option value="">All types</option>
+              <option value="">All file types</option>
               {FILE_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
+                <option key={t} value={t}>{t === "image" ? "Images" : t.toUpperCase()}</option>
               ))}
             </select>
-          </div>
-          <div className="w-60">
-            <label htmlFor="f-q" className="mb-1 block text-xs font-medium text-slate-600">Filename contains</label>
-            <input
-              id="f-q"
-              className={inputClass}
-              value={query}
-              placeholder="e.g. invoice_2024"
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setOffset(0);
-              }}
-            />
-          </div>
-        </div>
-
-        {bulkMsg && (
-          <div className="mb-3">
-            {bulkMsg.ok ? (
-              <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                {bulkMsg.text}
-              </div>
-            ) : (
-              <ErrorBox message={bulkMsg.text} />
+            {filtered && (
+              <button type="button" className={buttonClass("ghost", "sm")}
+                onClick={() => { setStatus(""); setFileType(""); setQuery(""); setOffset(0); }}>
+                <Icon name="x" size={14} /> Clear
+              </button>
             )}
+            <span className="num text-xs text-ink-400 sm:ml-auto">
+              {docs.data ? `${total} ${total === 1 ? "result" : "results"}` : ""}
+            </span>
           </div>
-        )}
 
-        {docs.error && <ErrorBox message={docs.error} onRetry={docs.reload} />}
-        {docs.loading && <Loading label="Loading documents…" />}
-        {docs.data && docs.data.items.length === 0 && (
-          <Empty>{status || fileType || query ? "No documents match these filters." : "No documents yet — upload some above."}</Empty>
-        )}
-        {docs.data && docs.data.items.length > 0 && (
-          <>
-            <DocumentsTable docs={docs.data.items} />
-            <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Showing {offset + 1}–{offset + docs.data.items.length} of {total}
-              </span>
-              <span className="flex gap-2">
-                <button
-                  type="button"
-                  className={buttonClass("secondary", "sm")}
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass("secondary", "sm")}
-                  disabled={offset + PAGE_SIZE >= total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                >
-                  Next
-                </button>
-              </span>
-            </div>
-          </>
-        )}
-      </Card>
+          {docs.error && <div className="p-5"><ErrorBox message={docs.error} onRetry={docs.reload} /></div>}
+          {docs.loading && <SkeletonRows rows={5} />}
+          {docs.data && docs.data.items.length === 0 && (
+            filtered ? (
+              <EmptyState
+                icon="search"
+                title="Nothing matches these filters"
+                action={
+                  <button type="button" className={buttonClass("secondary", "sm")} onClick={() => { setStatus(""); setFileType(""); setQuery(""); setOffset(0); }}>
+                    Clear filters
+                  </button>
+                }
+              >
+                Try another status or file type.
+              </EmptyState>
+            ) : (
+              <EmptyState icon="inbox" title="No documents yet">
+                Drop your first invoice into the upload panel. PDFs, phone photos, scans and spreadsheets all work.
+              </EmptyState>
+            )
+          )}
+          {docs.data && docs.data.items.length > 0 && (
+            <>
+              <DocumentsTable docs={docs.data.items} />
+              {total > PAGE_SIZE && (
+                <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-ink-500">
+                  <span className="num">
+                    {offset + 1}–{offset + docs.data.items.length} of {total}
+                  </span>
+                  <span className="flex gap-2">
+                    <button type="button" className={buttonClass("secondary", "sm")} disabled={offset === 0}
+                      onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+                      <Icon name="arrowLeft" size={14} /> Previous
+                    </button>
+                    <button type="button" className={buttonClass("secondary", "sm")} disabled={offset + PAGE_SIZE >= total}
+                      onClick={() => setOffset(offset + PAGE_SIZE)}>
+                      Next <Icon name="arrowRight" size={14} />
+                    </button>
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

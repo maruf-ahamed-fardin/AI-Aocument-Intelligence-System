@@ -1,20 +1,28 @@
 import type { StatsOut } from "@/lib/api";
-import { formatMs } from "@/lib/format";
+import { cx, formatMs } from "@/lib/format";
 
-function Stat({ label, value, hint, tone }: { label: string; value: string | number; hint?: string; tone?: "amber" | "red" }) {
+function Metric({ label, value, foot, tone, live }: {
+  label: string;
+  value: string | number;
+  foot?: string;
+  tone?: "ember" | "red";
+  live?: boolean;
+}) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div
-        className={
-          tone === "red" ? "mt-1 text-2xl font-semibold text-red-700"
-            : tone === "amber" ? "mt-1 text-2xl font-semibold text-amber-700"
-              : "mt-1 text-2xl font-semibold text-slate-900"
-        }
+    <div className="min-w-0 px-5 py-4">
+      <dt className="flex items-center gap-1.5 text-xs font-medium text-ink-500">
+        {live && <span aria-hidden className="live-dot h-1.5 w-1.5 rounded-full bg-ember-500" />}
+        {label}
+      </dt>
+      <dd
+        className={cx(
+          "num mt-1.5 font-display text-[1.65rem] font-bold leading-none",
+          tone === "red" ? "text-red-700" : tone === "ember" ? "text-amber-600" : "text-ink-900",
+        )}
       >
         {value}
-      </div>
-      {hint && <div className="mt-0.5 truncate text-xs text-slate-500" title={hint}>{hint}</div>}
+      </dd>
+      {foot && <dd className="mt-1.5 truncate text-xs text-ink-400" title={foot}>{foot}</dd>}
     </div>
   );
 }
@@ -23,20 +31,25 @@ export function StatsCards({ stats }: { stats: StatsOut | undefined }) {
   const s = stats;
   const inFlight = (s?.by_status.queued ?? 0) + (s?.by_status.processing ?? 0);
   const failed = s?.by_status.failed ?? 0;
-  const types = s ? Object.entries(s.by_type).map(([k, v]) => `${k}: ${v}`).join(" · ") : undefined;
+  const types = s
+    ? Object.entries(s.by_type)
+      .filter(([, n]) => n)
+      .map(([k, v]) => `${v} ${k.toUpperCase()}`)
+      .join(" · ")
+    : undefined;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-      <Stat label="Documents" value={s?.documents ?? "—"} hint={types || undefined} />
-      <Stat label="In progress" value={s ? inFlight : "—"} hint="queued + processing" />
-      <Stat label="Failed" value={s ? failed : "—"} tone={failed ? "red" : undefined} />
-      <Stat label="Invoices" value={s?.invoices ?? "—"} />
-      <Stat
-        label="Needs review"
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-card)] border border-line bg-line shadow-[var(--shadow-card)] sm:grid-cols-3 xl:grid-cols-6 [&>div]:bg-white">
+      <Metric label="Documents" value={s?.documents ?? "—"} foot={types || "No uploads yet"} />
+      <Metric label="Invoices found" value={s?.invoices ?? "—"} foot="across all documents" />
+      <Metric
+        label="Waiting for review"
         value={s?.invoices_needing_review ?? "—"}
-        hint={s ? `${s.open_issues} open issues` : undefined}
-        tone={s?.invoices_needing_review ? "amber" : undefined}
+        foot={s ? `${s.open_issues} open issue${s.open_issues === 1 ? "" : "s"}` : undefined}
+        tone={s?.invoices_needing_review ? "ember" : undefined}
       />
-      <Stat label="Avg processing" value={s ? formatMs(s.avg_processing_ms) : "—"} hint="per document" />
-    </div>
+      <Metric label="In progress" value={s ? inFlight : "—"} foot="queued or processing" live={inFlight > 0} />
+      <Metric label="Failed" value={s ? failed : "—"} foot={failed ? "can be reprocessed" : "nothing failed"} tone={failed ? "red" : undefined} />
+      <Metric label="Avg. processing" value={s ? formatMs(s.avg_processing_ms) : "—"} foot="per document" />
+    </dl>
   );
 }

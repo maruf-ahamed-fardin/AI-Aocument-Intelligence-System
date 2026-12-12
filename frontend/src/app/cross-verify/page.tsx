@@ -11,70 +11,96 @@ import {
   type DocumentOut,
   type FieldCompareStatus,
 } from "@/lib/api";
-import { cx, fieldLabel, formatDateTime } from "@/lib/format";
+import { cx, fieldLabel, formatDateTime, formatRelative, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
-import { Badge, buttonClass, Card, Empty, ErrorBox, inputClass, labelClass, Loading } from "@/components/ui";
+import { Icon } from "@/components/Icon";
+import {
+  Badge,
+  buttonClass,
+  Card,
+  EmptyState,
+  ErrorBox,
+  FileTypeIcon,
+  labelClass,
+  PageHeader,
+  selectClass,
+  SkeletonRows,
+} from "@/components/ui";
 
-const CELL: Record<FieldCompareStatus, string> = {
-  match: "bg-emerald-50 text-emerald-900",
-  mismatch: "bg-red-50 text-red-900 font-medium",
-  missing_left: "bg-amber-50 text-amber-900",
-  missing_right: "bg-amber-50 text-amber-900",
+const ROW: Record<FieldCompareStatus, string> = {
+  match: "",
+  mismatch: "bg-red-50/70",
+  missing_left: "bg-amber-50/60",
+  missing_right: "bg-amber-50/60",
 };
 
-function Value({ v }: { v: string | null }) {
-  return v === null ? <span className="italic text-slate-400">missing</span> : <span className="font-mono text-xs">{v}</span>;
+function Value({ v, strong }: { v: string | null; strong?: boolean }) {
+  return v === null
+    ? <span className="italic text-ink-300">not present</span>
+    : <span className={cx("font-mono text-[12.5px]", strong ? "font-semibold text-ink-900" : "text-ink-700")}>{v}</span>;
 }
 
-function PairView({ pair }: { pair: CrossVerifyPair }) {
+function FieldStatus({ status }: { status: FieldCompareStatus }) {
+  if (status === "match") return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><Icon name="check" size={14} />Same</span>;
+  if (status === "mismatch") return <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700"><Icon name="x" size={14} />Different</span>;
+  return <span className="text-xs font-medium text-amber-700">Only on one side</span>;
+}
+
+function PairView({ pair, leftName, rightName }: { pair: CrossVerifyPair; leftName: string; rightName: string }) {
+  const diffs = pair.fields.filter((f) => f.status !== "match").length;
   return (
-    <div className="rounded-md border border-slate-200">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-        <span className="font-semibold">Invoice {pair.invoice_number ?? "(no number)"}</span>
-        <Badge value={pair.status} label={pair.status.replace("_", " ")} />
-        {pair.matched_by && (
-          <span className="text-xs text-slate-500">matched by {pair.matched_by.replace(/_/g, " ")}</span>
-        )}
-      </div>
-      {pair.status === "missing_right" && (
-        <p className="px-3 py-2 text-sm text-amber-800">Found only in the left document.</p>
-      )}
-      {pair.status === "missing_left" && (
-        <p className="px-3 py-2 text-sm text-amber-800">Found only in the right document.</p>
-      )}
+    <section className="overflow-hidden rounded-lg border border-line bg-white">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+        <span className="font-display font-semibold text-ink-900">Invoice {pair.invoice_number ?? "without a number"}</span>
+        <Badge value={pair.status} />
+        <span className="text-xs text-ink-400">
+          {pair.status === "missing_right" && `Only in ${leftName}`}
+          {pair.status === "missing_left" && `Only in ${rightName}`}
+          {(pair.status === "match" || pair.status === "mismatch") && (
+            <>
+              {diffs ? plural(diffs, "difference") : "all fields agree"}
+              {pair.matched_by && ` · paired by ${pair.matched_by === "invoice_number" ? "invoice number" : "supplier and total"}`}
+            </>
+          )}
+        </span>
+      </header>
       {pair.fields.length > 0 && (
-        <table className="min-w-full text-sm">
-          <thead className="text-left text-xs text-slate-500">
-            <tr>
-              <th scope="col" className="px-3 py-1.5 font-medium">Field</th>
-              <th scope="col" className="px-3 py-1.5 font-medium">Left</th>
-              <th scope="col" className="px-3 py-1.5 font-medium">Right</th>
-              <th scope="col" className="px-3 py-1.5 font-medium">Result</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {pair.fields.map((f) => (
-              <tr key={f.field} className={CELL[f.status]}>
-                <th scope="row" className="px-3 py-1.5 text-left font-medium">{fieldLabel(f.field)}</th>
-                <td className="px-3 py-1.5"><Value v={f.left} /></td>
-                <td className="px-3 py-1.5"><Value v={f.right} /></td>
-                <td className="px-3 py-1.5 text-xs">{f.status.replace("_", " ")}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-sm">
+            <thead className="bg-ink-50/60 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+              <tr>
+                <th scope="col" className="w-28 px-4 py-2 font-semibold sm:w-36">Field</th>
+                <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{leftName}</span></th>
+                <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{rightName}</span></th>
+                <th scope="col" className="w-36 px-4 py-2 text-right font-semibold">Result</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {pair.fields.map((f) => (
+                <tr key={f.field} className={ROW[f.status]}>
+                  <th scope="row" className="px-4 py-2 text-left text-xs font-semibold text-ink-600">{fieldLabel(f.field)}</th>
+                  <td className="px-4 py-2"><Value v={f.left} strong={f.status === "mismatch"} /></td>
+                  <td className="px-4 py-2"><Value v={f.right} strong={f.status === "mismatch"} /></td>
+                  <td className="px-4 py-2 text-right"><FieldStatus status={f.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      {pair.line_items.length > 0 && (
-        <div className="border-t border-slate-200 px-3 py-2">
-          <h4 className="mb-1 text-xs font-semibold text-slate-600">Line items</h4>
-          <ul className="space-y-1 text-sm">
-            {pair.line_items.map((li, i) => (
-              <li key={i} className={cx("rounded px-2 py-1", CELL[li.status])}>
-                <span className="mr-2">{li.description ?? "(no description)"}</span>
-                <span className="text-xs">— {li.status.replace("_", " ")}</span>
+      {pair.line_items.some((li) => li.status !== "match") && (
+        <div className="border-t border-line px-4 py-3">
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-ink-400">Line items that differ</p>
+          <ul className="space-y-1.5 text-sm">
+            {pair.line_items.filter((li) => li.status !== "match").map((li, i) => (
+              <li key={i} className={cx("rounded-md px-3 py-2", li.status === "mismatch" ? "bg-red-50/70" : "bg-amber-50/60")}>
+                <span className="font-medium text-ink-800">{li.description ?? "(no description)"}</span>
+                <span className="ml-2 text-xs text-ink-500">
+                  {li.status === "missing_right" ? `only in ${leftName}` : li.status === "missing_left" ? `only in ${rightName}` : "different values"}
+                </span>
                 {Object.entries(li.differences).map(([k, lr]) => (
-                  <span key={k} className="ml-3 text-xs">
-                    {fieldLabel(k)}: <span className="font-mono">{lr?.[0] ?? "—"}</span> vs <span className="font-mono">{lr?.[1] ?? "—"}</span>
+                  <span key={k} className="ml-3 text-xs text-ink-600">
+                    {fieldLabel(k)}: <span className="font-mono">{lr?.[0] ?? "—"}</span> → <span className="font-mono">{lr?.[1] ?? "—"}</span>
                   </span>
                 ))}
               </li>
@@ -82,54 +108,123 @@ function PairView({ pair }: { pair: CrossVerifyPair }) {
           </ul>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
 function ResultView({ cv, names }: { cv: CrossVerifyOut; names: Map<string, string> }) {
   const s = cv.summary;
-  const name = (id: string) => names.get(id) ?? id;
+  const leftName = names.get(cv.left_document_id) ?? "First document";
+  const rightName = names.get(cv.right_document_id) ?? "Second document";
+  const unpaired = s.missing_in_left + s.missing_in_right;
+  const totalPairs = s.matches + s.mismatches + unpaired;
+  const bar = [
+    { n: s.matches, cls: "bg-emerald-500", label: "agree" },
+    { n: s.mismatches, cls: "bg-red-500", label: "disagree" },
+    { n: unpaired, cls: "bg-amber-400", label: "on one side only" },
+  ];
+  const verdict =
+    cv.status === "match"
+      ? "Both documents agree"
+      : s.mismatches
+        ? `${plural(s.mismatches, "invoice")} ${s.mismatches === 1 ? "disagrees" : "disagree"}`
+        : `${plural(unpaired, "invoice")} ${unpaired === 1 ? "appears" : "appear"} in only one document`;
+
+  // Problems first, then the invoices that agree.
+  const order: Record<string, number> = { mismatch: 0, missing_left: 1, missing_right: 1, match: 2 };
+  const pairs = [...cv.result.pairs].sort((a, b) => order[a.status] - order[b.status]);
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Badge value={cv.status} />
-        <Link href={`/documents/${cv.left_document_id}`} className="text-blue-700 hover:underline">{name(cv.left_document_id)}</Link>
-        <span className="text-slate-400">vs</span>
-        <Link href={`/documents/${cv.right_document_id}`} className="text-blue-700 hover:underline">{name(cv.right_document_id)}</Link>
-        <span className="text-xs text-slate-500">· {formatDateTime(cv.created_at)}</span>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="flex items-center gap-2 font-display text-xl font-bold text-ink-900">
+            <span className={cx("grid h-8 w-8 place-items-center rounded-lg text-white", cv.status === "match" ? "bg-emerald-600" : "bg-red-600")}>
+              <Icon name={cv.status === "match" ? "check" : "alert"} size={18} />
+            </span>
+            {verdict}
+          </p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-ink-500">
+            <Link href={`/documents/${cv.left_document_id}`} className="font-medium text-ink-800 hover:text-ember-600 hover:underline">{leftName}</Link>
+            <span>compared with</span>
+            <Link href={`/documents/${cv.right_document_id}`} className="font-medium text-ink-800 hover:text-ember-600 hover:underline">{rightName}</Link>
+            <span className="text-ink-300">· {formatDateTime(cv.created_at)}</span>
+          </p>
+        </div>
+        <dl className="flex gap-6 text-right">
+          <div><dt className="text-xs font-semibold uppercase tracking-wider text-ink-400">First</dt><dd className="num font-display text-lg font-bold">{plural(s.left_invoices, "invoice")}</dd></div>
+          <div><dt className="text-xs font-semibold uppercase tracking-wider text-ink-400">Second</dt><dd className="num font-display text-lg font-bold">{plural(s.right_invoices, "invoice")}</dd></div>
+        </dl>
       </div>
-      <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4 lg:grid-cols-7">
-        {([
-          ["Left invoices", s.left_invoices],
-          ["Right invoices", s.right_invoices],
-          ["Paired", s.matched],
-          ["Matching", s.matches],
-          ["Mismatching", s.mismatches],
-          ["Only in left", s.missing_in_right],
-          ["Only in right", s.missing_in_left],
-        ] as const).map(([label, n]) => (
-          <div key={label} className="rounded-md border border-slate-200 px-2 py-2">
-            <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
-            <dd className={cx("text-lg font-semibold",
-              label === "Mismatching" && n > 0 && "text-red-700",
-              label.startsWith("Only") && n > 0 && "text-amber-700",
-              label === "Matching" && n > 0 && "text-emerald-700")}>{n}</dd>
+
+      {totalPairs > 0 && (
+        <div>
+          <div className="flex h-2.5 overflow-hidden rounded-full bg-ink-100" role="img"
+            aria-label={bar.map((b) => `${b.n} ${b.label}`).join(", ")}>
+            {bar.filter((b) => b.n).map((b) => (
+              <div key={b.label} className={b.cls} style={{ width: `${(b.n / totalPairs) * 100}%` }} />
+            ))}
           </div>
-        ))}
-      </dl>
-      {cv.result.pairs.length === 0 ? (
-        <Empty>Neither document contains invoices.</Empty>
+          <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-500">
+            {bar.map((b) => (
+              <li key={b.label} className="flex items-center gap-1.5">
+                <span aria-hidden className={cx("h-2 w-2 rounded-full", b.cls)} />
+                <span className="num font-semibold text-ink-800">{b.n}</span> {b.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {pairs.length === 0 ? (
+        <EmptyState icon="file" compact title="Neither document contains invoices" />
       ) : (
-        <div className="space-y-3">
-          {cv.result.pairs.map((p, i) => <PairView key={`${p.left_invoice_id}-${p.right_invoice_id}-${i}`} pair={p} />)}
+        <div className="space-y-4">
+          {pairs.map((p, i) => (
+            <PairView key={`${p.left_invoice_id}-${p.right_invoice_id}-${i}`} pair={p} leftName={leftName} rightName={rightName} />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function docLabel(d: DocumentOut) {
-  return `${d.filename} · ${d.file_type} · ${d.invoice_count} invoice${d.invoice_count === 1 ? "" : "s"}`;
+function DocPicker({ id, label, hint, value, onChange, docs, exclude }: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (v: string) => void;
+  docs: DocumentOut[];
+  exclude: string;
+}) {
+  const chosen = docs.find((d) => d.id === value);
+  return (
+    <div className={cx("flex-1 rounded-lg border p-4 transition-colors", chosen ? "border-ember-200 bg-ember-50/40" : "border-line bg-paper/60")}>
+      <label htmlFor={id} className={labelClass}>{label}</label>
+      <select id={id} className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose a document…</option>
+        {docs.map((d) => (
+          <option key={d.id} value={d.id} disabled={d.id === exclude}>
+            {d.filename} — {plural(d.invoice_count, "invoice")}
+          </option>
+        ))}
+      </select>
+      <div className="mt-3 flex min-h-10 items-center gap-3">
+        {chosen ? (
+          <>
+            <FileTypeIcon type={chosen.file_type} size="sm" />
+            <div className="min-w-0 text-xs">
+              <p className="truncate font-semibold text-ink-800">{chosen.filename}</p>
+              <p className="text-ink-500">{plural(chosen.invoice_count, "invoice")} · uploaded {formatRelative(chosen.created_at)}</p>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-ink-400">{hint}</p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function CrossVerifyPage() {
@@ -159,42 +254,44 @@ export default function CrossVerifyPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">Cross-verify</h1>
-        <p className="text-sm text-slate-500">
-          Compare two processed documents (e.g. a PDF invoice against an Excel export) field by field.
-        </p>
-      </div>
+    <div className="space-y-7">
+      <PageHeader
+        eyebrow="Cross-verify"
+        title="Compare two documents"
+        description="Check that two sources tell the same story — for example the PDF invoices from a supplier against your Excel ledger. Every invoice is paired and compared field by field."
+      />
 
-      <Card title="Compare documents">
+      <Card>
         {docs.error && <ErrorBox message={docs.error} onRetry={docs.reload} />}
-        {docs.loading && <Loading label="Loading documents…" />}
+        {docs.loading && <SkeletonRows rows={2} />}
         {docs.data && processed.length < 2 && (
-          <Empty>At least two processed documents (completed or needs review) are required.</Empty>
+          <EmptyState icon="compare" compact title="Two processed documents are needed"
+            action={<Link href="/" className={buttonClass("primary", "sm")}>Upload documents</Link>}>
+            Upload at least two files and wait until they are processed. Then pick them here.
+          </EmptyState>
         )}
         {docs.data && processed.length >= 2 && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {([["Left document", left, setLeft, "cv-left"], ["Right document", right, setRight, "cv-right"]] as const).map(
-                ([label, value, setter, id]) => (
-                  <div key={id}>
-                    <label htmlFor={id} className={labelClass}>{label}</label>
-                    <select id={id} className={inputClass} value={value} onChange={(e) => setter(e.target.value)}>
-                      <option value="">Select a document…</option>
-                      {processed.map((d) => (
-                        <option key={d.id} value={d.id}>{docLabel(d)}</option>
-                      ))}
-                    </select>
-                  </div>
-                ),
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className={buttonClass("primary")} disabled={!left || !right || left === right || running} onClick={run}>
-                {running ? "Comparing…" : "Run cross-verification"}
+          <div className="space-y-4">
+            <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
+              <DocPicker id="cv-left" label="First document" hint="For example the PDF from the supplier." value={left} onChange={setLeft} docs={processed} exclude={right} />
+              <button
+                type="button"
+                onClick={() => { setLeft(right); setRight(left); }}
+                disabled={!left && !right}
+                className="mx-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-white text-ink-500 shadow-sm transition hover:border-ink-300 hover:text-ink-900 disabled:opacity-40 max-md:rotate-90"
+                aria-label="Swap documents"
+                title="Swap"
+              >
+                <Icon name="swap" size={18} />
               </button>
-              {left && left === right && <span className="text-xs text-amber-700">Choose two different documents.</span>}
+              <DocPicker id="cv-right" label="Second document" hint="For example your Excel ledger." value={right} onChange={setRight} docs={processed} exclude={left} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <p className="text-xs text-ink-500">Invoices are paired by invoice number, or by supplier and total when a number is missing.</p>
+              <button type="button" className={`${buttonClass("accent", "lg")} w-full sm:w-auto`} disabled={!left || !right || left === right || running} onClick={run}>
+                <Icon name="compare" size={18} />
+                {running ? "Comparing…" : "Compare"}
+              </button>
             </div>
             {error && <ErrorBox message={error} />}
           </div>
@@ -202,42 +299,51 @@ export default function CrossVerifyPage() {
       </Card>
 
       {shown && (
-        <Card title="Result" actions={<button type="button" className={buttonClass("secondary", "sm")} onClick={() => setShown(null)}>Close</button>}>
+        <Card
+          title="Result"
+          actions={
+            <button type="button" className={buttonClass("ghost", "sm")} onClick={() => setShown(null)}>
+              <Icon name="x" size={14} /> Close
+            </button>
+          }
+        >
           <ResultView cv={shown} names={names} />
         </Card>
       )}
 
-      <Card title="Previous runs">
-        {history.error && <ErrorBox message={history.error} onRetry={history.reload} />}
-        {history.loading && <Loading />}
-        {history.data && history.data.length === 0 && <Empty>No cross-verifications yet.</Empty>}
+      <Card flush title="Earlier comparisons" description="Every comparison is saved, so results can be checked later.">
+        {history.error && <div className="p-5"><ErrorBox message={history.error} onRetry={history.reload} /></div>}
+        {history.loading && <SkeletonRows rows={2} />}
+        {history.data && history.data.length === 0 && (
+          <EmptyState icon="clock" compact title="No comparisons yet">They will be listed here after you run one.</EmptyState>
+        )}
         {history.data && history.data.length > 0 && (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr className="border-b border-slate-200">
-                  <th scope="col" className="py-2 pr-3 font-medium">When</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Left</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Right</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Result</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Summary</th>
-                  <th scope="col" className="py-2 pl-3"><span className="sr-only">Actions</span></th>
+              <thead className="bg-ink-50/50 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-line">
+                  <th scope="col" className="py-2.5 pl-5 pr-3 font-semibold">Documents</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Result</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-semibold md:table-cell">Summary</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-semibold sm:table-cell">When</th>
+                  <th scope="col" className="py-2.5 pr-5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {history.data.map((cv) => (
-                  <tr key={cv.id} className={shown?.id === cv.id ? "bg-blue-50" : undefined}>
-                    <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{formatDateTime(cv.created_at)}</td>
-                    <td className="max-w-48 truncate px-3 py-2">{names.get(cv.left_document_id) ?? cv.left_document_id}</td>
-                    <td className="max-w-48 truncate px-3 py-2">{names.get(cv.right_document_id) ?? cv.right_document_id}</td>
-                    <td className="px-3 py-2"><Badge value={cv.status} /></td>
-                    <td className="px-3 py-2 text-xs text-slate-600">
-                      {cv.summary.matches} match · {cv.summary.mismatches} mismatch ·{" "}
-                      {cv.summary.missing_in_left + cv.summary.missing_in_right} unpaired
+                  <tr key={cv.id} className={cx("transition-colors", shown?.id === cv.id ? "bg-ember-50/50" : "hover:bg-ink-50/70")}>
+                    <td className="max-w-[14rem] py-3 pl-4 pr-3 sm:max-w-md sm:pl-5">
+                      <span className="block truncate font-medium text-ink-800">{names.get(cv.left_document_id) ?? "Deleted document"}</span>
+                      <span className="block truncate text-xs text-ink-500">vs {names.get(cv.right_document_id) ?? "Deleted document"}</span>
                     </td>
-                    <td className="py-2 pl-3 text-right">
+                    <td className="px-3 py-3"><Badge value={cv.status} /></td>
+                    <td className="num hidden px-3 py-3 text-xs text-ink-600 md:table-cell">
+                      {cv.summary.matches} agree · {cv.summary.mismatches} differ · {cv.summary.missing_in_left + cv.summary.missing_in_right} unpaired
+                    </td>
+                    <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell" title={formatDateTime(cv.created_at)}>{formatRelative(cv.created_at)}</td>
+                    <td className="py-3 pr-5 text-right">
                       <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setShown(cv)}>
-                        View
+                        Open
                       </button>
                     </td>
                   </tr>

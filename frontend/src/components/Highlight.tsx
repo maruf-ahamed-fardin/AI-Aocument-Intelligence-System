@@ -12,7 +12,7 @@ export function Highlight({ text }: { text: string }) {
         const m = /^<mark>([\s\S]*?)<\/mark>$/.exec(part);
         if (m) {
           return (
-            <mark key={i} className="rounded bg-yellow-200 px-0.5 text-slate-900">
+            <mark key={i} className="rounded-sm bg-ember-100 px-0.5 font-medium text-ink-900">
               {m[1]}
             </mark>
           );
