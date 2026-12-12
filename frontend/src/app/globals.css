@@ -1,10 +1,176 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens, modelled on twenty.com's palette (read from its stylesheet):
+ *  - ink:   Twenty's neutral scale, near-black #1c1c1c down to #f4f4f4
+ *  - ember: the one vivid accent, Twenty's electric indigo #4a38f5
+ *           (the token keeps its old name so components did not need renaming)
+ *  - tide:  information blue (#1961ed)
+ *  - warnings use Tailwind amber, success emerald, errors red: soft fills, strong text
+ * Fonts: Host Grotesk (headings) and Inter (interface), as on twenty.com.
+ */
+@theme {
+  --color-ink-50: #f4f4f4;
+  --color-ink-100: #ebebeb;
+  --color-ink-200: #dbdbdb;
+  --color-ink-300: #bababa;
+  --color-ink-400: #959595;
+  --color-ink-500: #777777;
+  --color-ink-600: #555555;
+  --color-ink-700: #424242;
+  --color-ink-800: #2a2a2a;
+  --color-ink-900: #1c1c1c;
+  --color-ink-950: #111111;
+
+  --color-ember-50: #f2f0fe;
+  --color-ember-100: #e4e0fd;
+  --color-ember-200: #c9c2fb;
+  --color-ember-300: #a69bf9;
+  --color-ember-400: #7d6ff7;
+  --color-ember-500: #4a38f5;
+  --color-ember-600: #3d2be0;
+  --color-ember-700: #3223b8;
+  --color-ember-800: #281c8f;
+
+  --color-tide-50: #eef4fe;
+  --color-tide-100: #dce8fd;
+  --color-tide-200: #b9d0fb;
+  --color-tide-500: #1961ed;
+  --color-tide-600: #1450c4;
+  --color-tide-700: #10409c;
+
+  /* Sidebar: Twenty's light grey. Change these three to re-colour the sidebar. */
+  --color-side: #f1f1f1;
+  --color-side-hover: #e6e6e6;
+  --color-side-line: #e2e2e2;
+
+  --color-paper: #f7f7f7;
+  --color-line: #ebebeb;
+  --color-line-strong: #dbdbdb;
+
+  --radius-card: 8px;
+  /* House rule: 8px corners. Larger Tailwind steps are capped so nothing gets rounder. */
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
+  --shadow-card: 0 1px 2px rgb(28 28 28 / 0.04);
+  --shadow-raised: 0 12px 32px -12px rgb(28 28 28 / 0.18), 0 2px 6px rgb(28 28 28 / 0.06);
+}
+
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-body {
-  font-family: var(--font-sans);
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  /* Type scale: 15px body on phones (easier to read at arm's length), 14px on desktop (denser tool UI). */
+  body {
+    font-size: 15px;
+    line-height: 1.55;
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  /* One visible, on-brand focus style for every interactive element. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ember-500);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-ember-100);
+    color: var(--color-ink-950);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@media (min-width: 640px) {
+  body {
+    font-size: 14px;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -4rem;
+    z-index: 100;
+    border-radius: 8px;
+    background: var(--color-ink-900);
+    color: white;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .skip-link:focus {
+    top: 1rem;
+  }
+  /* Native select with a custom chevron, so it matches the inputs. */
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23777777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1rem;
+    padding-right: 2rem;
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-200) transparent;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -400px 0;
+  }
+  to {
+    background-position: 400px 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--color-ink-50) 0%, var(--color-ink-100) 50%, var(--color-ink-50) 100%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 6px;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
 }
