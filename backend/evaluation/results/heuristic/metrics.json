@@ -1,0 +1,161 @@
+{
+  "mode": "heuristic",
+  "llm_model": null,
+  "ocr_engine": "none",
+  "dataset": {
+    "files_evaluated": 28,
+    "labeled_invoices_evaluated": 35,
+    "pages": 32,
+    "files_in_dataset": 28
+  },
+  "not_evaluated_quota": [],
+  "documents": {
+    "expected_to_succeed": 22,
+    "succeeded": 16,
+    "success_rate_pct": 72.7,
+    "unexpected_failures": [
+      {
+        "file": "scan_00_light.png",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      },
+      {
+        "file": "scan_04_light.pdf",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      },
+      {
+        "file": "scan_01_heavy.png",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      },
+      {
+        "file": "scan_05_heavy.pdf",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      },
+      {
+        "file": "scan_02_medium.jpg",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      },
+      {
+        "file": "scan_03_medium.tiff",
+        "error": "extract: Text could not be read from any page (OCR failed)"
+      }
+    ],
+    "failure_rate_pct": 27.3,
+    "broken_files": 6,
+    "broken_failed_cleanly": 6,
+    "broken_repaired": 0,
+    "broken_handled_pct": 100.0
+  },
+  "invoice_detection": {
+    "expected": 35,
+    "found": 29,
+    "spurious": 0,
+    "recall_pct": 82.9,
+    "precision_pct": 100.0
+  },
+  "field_accuracy_pct": {
+    "invoice_number": 82.9,
+    "invoice_date": 80.0,
+    "supplier_name": 54.3,
+    "customer_name": 77.1,
+    "subtotal": 82.9,
+    "tax": 82.9,
+    "total": 82.9,
+    "currency": 82.9
+  },
+  "overall_field_accuracy_pct": 78.2,
+  "field_accuracy_by_category_pct": {
+    "digital_pdf": {
+      "invoice_number": 100.0,
+      "invoice_date": 90.0,
+      "supplier_name": 30.0,
+      "customer_name": 80.0,
+      "subtotal": 100.0,
+      "tax": 100.0,
+      "total": 100.0,
+      "currency": 100.0
+    },
+    "multi_invoice_pdf": {
+      "invoice_number": 100.0,
+      "invoice_date": 100.0,
+      "supplier_name": 40.0,
+      "customer_name": 100.0,
+      "subtotal": 100.0,
+      "tax": 100.0,
+      "total": 100.0,
+      "currency": 100.0
+    },
+    "scanned_image": {
+      "invoice_number": 0.0,
+      "invoice_date": 0.0,
+      "supplier_name": 0.0,
+      "customer_name": 0.0,
+      "subtotal": 0.0,
+      "tax": 0.0,
+      "total": 0.0,
+      "currency": 0.0
+    },
+    "scanned_pdf": {
+      "invoice_number": 0.0,
+      "invoice_date": 0.0,
+      "supplier_name": 0.0,
+      "customer_name": 0.0,
+      "subtotal": 0.0,
+      "tax": 0.0,
+      "total": 0.0,
+      "currency": 0.0
+    },
+    "spreadsheet": {
+      "invoice_number": 100.0,
+      "invoice_date": 100.0,
+      "supplier_name": 100.0,
+      "customer_name": 100.0,
+      "subtotal": 100.0,
+      "tax": 100.0,
+      "total": 100.0,
+      "currency": 100.0
+    }
+  },
+  "line_items": {
+    "precision_pct": 100.0,
+    "recall_pct": 36.6,
+    "amount_accuracy_pct": 100.0,
+    "true_items": 71
+  },
+  "validation": {
+    "injected_errors": 3,
+    "detected": 2,
+    "detection_rate_pct": 66.7,
+    "clean_invoices": 26,
+    "clean_flagged_for_review": 12,
+    "false_review_rate_pct": 46.2,
+    "false_review_reasons": {
+      "AMBIGUOUS_CURRENCY:currency": 1,
+      "LOW_CONFIDENCE:invoice_number": 12,
+      "LOW_CONFIDENCE:invoice_date": 11,
+      "LOW_CONFIDENCE:supplier_name": 12,
+      "LOW_CONFIDENCE:customer_name": 12,
+      "LOW_CONFIDENCE:subtotal": 12,
+      "LOW_CONFIDENCE:tax": 12,
+      "LOW_CONFIDENCE:total": 12,
+      "LOW_CONFIDENCE:currency": 12,
+      "MISSING_FIELD:invoice_date": 1
+    }
+  },
+  "timing_seconds": {
+    "total_run": 3.4,
+    "per_document_p50": 0.07,
+    "per_document_p95": 0.27,
+    "per_page_p50": 0.06,
+    "per_page_p95": 0.23,
+    "per_document_mean_by_category": {
+      "digital_pdf": 0.07,
+      "multi_invoice_pdf": 0.13,
+      "spreadsheet": 0.19
+    }
+  },
+  "pages_by_method": {
+    "text": 18,
+    "failed": 7,
+    "spreadsheet": 7
+  }
+}

@@ -1,0 +1,29 @@
+file,category,expect,pages,status,error,seconds,invoices_expected,invoices_found
+digital_00.pdf,digital_pdf,success,1,needs_review,,3.828,1,1
+scan_00_light.png,scanned_image,success,1,completed,,9.09,1,1
+scan_04_light.pdf,scanned_pdf,success,2,completed,,12.485,1,1
+multi_05_invoices.pdf,multi_invoice_pdf,success,7,completed,,4.282,5,5
+ledger_0.xlsx,spreadsheet,success,2,completed,,1.177,3,3
+broken_truncated.pdf,broken,failure_or_repair,0,failed,ingest: Corrupted PDF that could not be repaired: Failed to open file <file> as type pdf.,0.023,0,0
+digital_01.pdf,digital_pdf,success,1,completed,,2.332,1,1
+scan_01_heavy.png,scanned_image,success,1,completed,,5.381,1,1
+scan_05_heavy.pdf,scanned_pdf,success,1,completed,,5.8,1,1
+ledger_1.xlsx,spreadsheet,success,2,completed,,0.725,3,3
+broken_garbage.pdf,broken,failure,0,failed,ingest: Corrupted PDF that could not be repaired: Failed to open file <file> as type pdf.,0.027,0,0
+digital_02.pdf,digital_pdf,success,1,completed,,2.431,1,1
+scan_02_medium.jpg,scanned_image,success,1,completed,,5.814,1,1
+ledger_us.csv,spreadsheet,success,1,completed,,0.678,3,3
+broken_encrypted.pdf,broken,failure,0,failed,ingest: PDF is password-protected,0.056,0,0
+digital_03.pdf,digital_pdf,success,1,completed,,2.505,1,1
+scan_03_medium.tiff,scanned_image,success,1,completed,,8.613,1,1
+ledger_eu.csv,spreadsheet,success,1,completed,,0.867,3,3
+broken_empty.pdf,broken,failure,0,rejected,File is empty,0.0,0,0
+digital_04.pdf,digital_pdf,success,1,completed,,2.354,1,1
+ledger_legacy.xls,spreadsheet,success,1,completed,,0.668,2,2
+broken_not_a_pdf.pdf,broken,failure,0,rejected,"Unsupported file type. Accepted: PDF, JPG, PNG, TIFF, XLSX, XLS, CSV",0.0,0,0
+digital_05.pdf,digital_pdf,success,2,completed,,2.396,1,1
+broken_image.png,broken,failure,0,failed,ingest: Corrupted or unreadable image: cannot identify image file <file>,0.108,0,0
+digital_06.pdf,digital_pdf,success,1,completed,,2.609,1,1
+digital_07_total_mismatch.pdf,digital_pdf,success,1,needs_review,,2.648,1,1
+digital_08_line_math.pdf,digital_pdf,success,1,needs_review,,1.996,1,1
+digital_09_missing_customer.pdf,digital_pdf,success,1,needs_review,,2.027,1,1

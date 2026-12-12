@@ -1,0 +1,281 @@
+file,invoice,field,truth,predicted,correct
+digital_00.pdf,BL2026-00001,invoice_number,BL2026-00001,BL2026-00001,True
+digital_00.pdf,BL2026-00001,invoice_date,2026-08-14,2026-08-14,True
+digital_00.pdf,BL2026-00001,supplier_name,Shaw-Hunt,King-Whitney,False
+digital_00.pdf,BL2026-00001,customer_name,King-Whitney,King-Whitney,True
+digital_00.pdf,BL2026-00001,subtotal,73470.24,73470.2400,True
+digital_00.pdf,BL2026-00001,tax,14694.05,14694.0500,True
+digital_00.pdf,BL2026-00001,total,88164.29,88164.2900,True
+digital_00.pdf,BL2026-00001,currency,USD,USD,True
+scan_00_light.png,IN2026-00011,invoice_number,IN2026-00011,,False
+scan_00_light.png,IN2026-00011,invoice_date,2026-07-30,,False
+scan_00_light.png,IN2026-00011,supplier_name,Phillips-Mitchell,,False
+scan_00_light.png,IN2026-00011,customer_name,Edwards and Sons,,False
+scan_00_light.png,IN2026-00011,subtotal,28615.96,,False
+scan_00_light.png,IN2026-00011,tax,4292.39,,False
+scan_00_light.png,IN2026-00011,total,32908.35,,False
+scan_00_light.png,IN2026-00011,currency,INR,,False
+scan_04_light.pdf,INV2026-00015,invoice_number,INV2026-00015,,False
+scan_04_light.pdf,INV2026-00015,invoice_date,2026-09-26,,False
+scan_04_light.pdf,INV2026-00015,supplier_name,Nelson Group,,False
+scan_04_light.pdf,INV2026-00015,customer_name,Smith-Mitchell,,False
+scan_04_light.pdf,INV2026-00015,subtotal,32015.62,,False
+scan_04_light.pdf,INV2026-00015,tax,3201.56,,False
+scan_04_light.pdf,INV2026-00015,total,35217.18,,False
+scan_04_light.pdf,INV2026-00015,currency,EUR,,False
+multi_05_invoices.pdf,INV2025-00017,invoice_number,INV2025-00017,INV2025-00017,True
+multi_05_invoices.pdf,INV2025-00017,invoice_date,2026-04-05,2026-04-05,True
+multi_05_invoices.pdf,INV2025-00017,supplier_name,Birch Inc,BIRCH INC,True
+multi_05_invoices.pdf,INV2025-00017,customer_name,Mude AG,Mude AG,True
+multi_05_invoices.pdf,INV2025-00017,subtotal,1714.00,1714.0000,True
+multi_05_invoices.pdf,INV2025-00017,tax,342.80,342.8000,True
+multi_05_invoices.pdf,INV2025-00017,total,2056.80,2056.8000,True
+multi_05_invoices.pdf,INV2025-00017,currency,INR,INR,True
+multi_05_invoices.pdf,IN2025-00018,invoice_number,IN2025-00018,IN2025-00018,True
+multi_05_invoices.pdf,IN2025-00018,invoice_date,2026-01-08,2026-01-08,True
+multi_05_invoices.pdf,IN2025-00018,supplier_name,Mies Klotz Stiftung & Co. KG,Scholtz,False
+multi_05_invoices.pdf,IN2025-00018,customer_name,Scholtz,Scholtz,True
+multi_05_invoices.pdf,IN2025-00018,subtotal,4887.35,4887.3500,True
+multi_05_invoices.pdf,IN2025-00018,tax,488.74,488.7400,True
+multi_05_invoices.pdf,IN2025-00018,total,5376.09,5376.0900,True
+multi_05_invoices.pdf,IN2025-00018,currency,GBP,GBP,True
+multi_05_invoices.pdf,F2026-00019,invoice_number,F2026-00019,F2026-00019,True
+multi_05_invoices.pdf,F2026-00019,invoice_date,2026-06-29,2026-06-29,True
+multi_05_invoices.pdf,F2026-00019,supplier_name,Robinson-Dean,ROBINSON-DEAN,True
+multi_05_invoices.pdf,F2026-00019,customer_name,Rose Group,Rose Group,True
+multi_05_invoices.pdf,F2026-00019,subtotal,251.07,251.0700,True
+multi_05_invoices.pdf,F2026-00019,tax,50.21,50.2100,True
+multi_05_invoices.pdf,F2026-00019,total,301.28,301.2800,True
+multi_05_invoices.pdf,F2026-00019,currency,EUR,EUR,True
+multi_05_invoices.pdf,F2025-00020,invoice_number,F2025-00020,F2025-00020,True
+multi_05_invoices.pdf,F2025-00020,invoice_date,2026-08-07,2026-08-07,True
+multi_05_invoices.pdf,F2025-00020,supplier_name,Page Ltd,Sold to: Thomas-Smith,False
+multi_05_invoices.pdf,F2025-00020,customer_name,Thomas-Smith,Thomas-Smith,True
+multi_05_invoices.pdf,F2025-00020,subtotal,7991.35,7991.3500,True
+multi_05_invoices.pdf,F2025-00020,tax,399.57,399.5700,True
+multi_05_invoices.pdf,F2025-00020,total,8390.92,8390.9200,True
+multi_05_invoices.pdf,F2025-00020,currency,INR,INR,True
+multi_05_invoices.pdf,INV2026-00021,invoice_number,INV2026-00021,INV2026-00021,True
+multi_05_invoices.pdf,INV2026-00021,invoice_date,2026-02-27,2026-02-27,True
+multi_05_invoices.pdf,INV2026-00021,supplier_name,Allen-Boyd,"98 Melanie Crossing, Charlieshire, G7 1ES",False
+multi_05_invoices.pdf,INV2026-00021,customer_name,Smith Inc,Smith Inc,True
+multi_05_invoices.pdf,INV2026-00021,subtotal,40871.99,40871.9900,True
+multi_05_invoices.pdf,INV2026-00021,tax,6130.80,6130.8000,True
+multi_05_invoices.pdf,INV2026-00021,total,47002.79,47002.7900,True
+multi_05_invoices.pdf,INV2026-00021,currency,GBP,GBP,True
+ledger_0.xlsx,BL2025-00022,invoice_number,BL2025-00022,BL2025-00022,True
+ledger_0.xlsx,BL2025-00022,invoice_date,2026-05-03,2026-05-03,True
+ledger_0.xlsx,BL2025-00022,supplier_name,Thompson Inc,Thompson Inc,True
+ledger_0.xlsx,BL2025-00022,customer_name,Mitschke Christoph GbR,Mitschke Christoph GbR,True
+ledger_0.xlsx,BL2025-00022,subtotal,1876.30,1876.3000,True
+ledger_0.xlsx,BL2025-00022,tax,187.63,187.6300,True
+ledger_0.xlsx,BL2025-00022,total,2063.93,2063.9300,True
+ledger_0.xlsx,BL2025-00022,currency,GBP,GBP,True
+ledger_0.xlsx,F2024-00023,invoice_number,F2024-00023,F2024-00023,True
+ledger_0.xlsx,F2024-00023,invoice_date,2026-09-21,2026-09-21,True
+ledger_0.xlsx,F2024-00023,supplier_name,Jones-Mullins,Jones-Mullins,True
+ledger_0.xlsx,F2024-00023,customer_name,Schäfer,Schäfer,True
+ledger_0.xlsx,F2024-00023,subtotal,30641.45,30641.4500,True
+ledger_0.xlsx,F2024-00023,tax,1532.07,1532.0700,True
+ledger_0.xlsx,F2024-00023,total,32173.52,32173.5200,True
+ledger_0.xlsx,F2024-00023,currency,EUR,EUR,True
+ledger_0.xlsx,BL2026-00024,invoice_number,BL2026-00024,BL2026-00024,True
+ledger_0.xlsx,BL2026-00024,invoice_date,2026-08-23,2026-08-23,True
+ledger_0.xlsx,BL2026-00024,supplier_name,Henk OHG mbH,Henk OHG mbH,True
+ledger_0.xlsx,BL2026-00024,customer_name,"O'Neill, Wilson and Rose","O'Neill, Wilson and Rose",True
+ledger_0.xlsx,BL2026-00024,subtotal,92268.31,92268.3100,True
+ledger_0.xlsx,BL2026-00024,tax,6920.12,6920.1200,True
+ledger_0.xlsx,BL2026-00024,total,99188.43,99188.4300,True
+ledger_0.xlsx,BL2026-00024,currency,INR,INR,True
+digital_01.pdf,BL2024-00002,invoice_number,BL2024-00002,BL2024-00002,True
+digital_01.pdf,BL2024-00002,invoice_date,2026-09-09,2026-09-09,True
+digital_01.pdf,BL2024-00002,supplier_name,Field PLC,Sims Group,False
+digital_01.pdf,BL2024-00002,customer_name,Sims Group,Sims Group,True
+digital_01.pdf,BL2024-00002,subtotal,8584.36,8584.3600,True
+digital_01.pdf,BL2024-00002,tax,0.00,0.0000,True
+digital_01.pdf,BL2024-00002,total,8584.36,8584.3600,True
+digital_01.pdf,BL2024-00002,currency,INR,INR,True
+scan_01_heavy.png,INV2025-00012,invoice_number,INV2025-00012,,False
+scan_01_heavy.png,INV2025-00012,invoice_date,2026-11-27,,False
+scan_01_heavy.png,INV2025-00012,supplier_name,Dean-Smart,,False
+scan_01_heavy.png,INV2025-00012,customer_name,Mitchell-Wilson,,False
+scan_01_heavy.png,INV2025-00012,subtotal,23322.30,,False
+scan_01_heavy.png,INV2025-00012,tax,0.00,,False
+scan_01_heavy.png,INV2025-00012,total,23322.30,,False
+scan_01_heavy.png,INV2025-00012,currency,BDT,,False
+scan_05_heavy.pdf,IN2026-00016,invoice_number,IN2026-00016,,False
+scan_05_heavy.pdf,IN2026-00016,invoice_date,2026-10-18,,False
+scan_05_heavy.pdf,IN2026-00016,supplier_name,"Boyer, Thompson and Scott",,False
+scan_05_heavy.pdf,IN2026-00016,customer_name,"Richards, Powell and Wyatt",,False
+scan_05_heavy.pdf,IN2026-00016,subtotal,51066.06,,False
+scan_05_heavy.pdf,IN2026-00016,tax,10213.21,,False
+scan_05_heavy.pdf,IN2026-00016,total,61279.27,,False
+scan_05_heavy.pdf,IN2026-00016,currency,GBP,,False
+ledger_1.xlsx,BL2024-00025,invoice_number,BL2024-00025,BL2024-00025,True
+ledger_1.xlsx,BL2024-00025,invoice_date,2026-11-24,2026-11-24,True
+ledger_1.xlsx,BL2024-00025,supplier_name,"Ortega, Martin and Garcia","Ortega, Martin and Garcia",True
+ledger_1.xlsx,BL2024-00025,customer_name,Baker Ltd,Baker Ltd,True
+ledger_1.xlsx,BL2024-00025,subtotal,15739.56,15739.5600,True
+ledger_1.xlsx,BL2024-00025,tax,2360.93,2360.9300,True
+ledger_1.xlsx,BL2024-00025,total,18100.49,18100.4900,True
+ledger_1.xlsx,BL2024-00025,currency,INR,INR,True
+ledger_1.xlsx,F2025-00026,invoice_number,F2025-00026,F2025-00026,True
+ledger_1.xlsx,F2025-00026,invoice_date,2026-10-21,2026-10-21,True
+ledger_1.xlsx,F2025-00026,supplier_name,"Soto, Nichols and Calderon","Soto, Nichols and Calderon",True
+ledger_1.xlsx,F2025-00026,customer_name,Döring GbR,Döring GbR,True
+ledger_1.xlsx,F2025-00026,subtotal,10474.98,10474.9800,True
+ledger_1.xlsx,F2025-00026,tax,2095.00,2095.0000,True
+ledger_1.xlsx,F2025-00026,total,12569.98,12569.9800,True
+ledger_1.xlsx,F2025-00026,currency,GBP,GBP,True
+ledger_1.xlsx,IN2026-00027,invoice_number,IN2026-00027,IN2026-00027,True
+ledger_1.xlsx,IN2026-00027,invoice_date,2026-05-27,2026-05-27,True
+ledger_1.xlsx,IN2026-00027,supplier_name,Young-Collins,Young-Collins,True
+ledger_1.xlsx,IN2026-00027,customer_name,Burrows Group,Burrows Group,True
+ledger_1.xlsx,IN2026-00027,subtotal,28199.84,28199.8400,True
+ledger_1.xlsx,IN2026-00027,tax,2114.99,2114.9900,True
+ledger_1.xlsx,IN2026-00027,total,30314.83,30314.8300,True
+ledger_1.xlsx,IN2026-00027,currency,BDT,BDT,True
+digital_02.pdf,F2025-00003,invoice_number,F2025-00003,F2025-00003,True
+digital_02.pdf,F2025-00003,invoice_date,2026-05-28,2026-05-28,True
+digital_02.pdf,F2025-00003,supplier_name,Schwartz-Owens,"Gates, Thomas and Hendricks",False
+digital_02.pdf,F2025-00003,customer_name,"Gates, Thomas and Hendricks","Gates, Thomas and Hendricks",True
+digital_02.pdf,F2025-00003,subtotal,36635.44,36635.4400,True
+digital_02.pdf,F2025-00003,tax,5495.32,5495.3200,True
+digital_02.pdf,F2025-00003,total,42130.76,42130.7600,True
+digital_02.pdf,F2025-00003,currency,BDT,BDT,True
+scan_02_medium.jpg,INV2024-00013,invoice_number,INV2024-00013,,False
+scan_02_medium.jpg,INV2024-00013,invoice_date,2026-03-30,,False
+scan_02_medium.jpg,INV2024-00013,supplier_name,Sontag,,False
+scan_02_medium.jpg,INV2024-00013,customer_name,Heuser GmbH,,False
+scan_02_medium.jpg,INV2024-00013,subtotal,40988.89,,False
+scan_02_medium.jpg,INV2024-00013,tax,4098.89,,False
+scan_02_medium.jpg,INV2024-00013,total,45087.78,,False
+scan_02_medium.jpg,INV2024-00013,currency,GBP,,False
+ledger_us.csv,F2024-00028,invoice_number,F2024-00028,F2024-00028,True
+ledger_us.csv,F2024-00028,invoice_date,2026-04-02,2026-04-02,True
+ledger_us.csv,F2024-00028,supplier_name,Alvarez-Burgess,Alvarez-Burgess,True
+ledger_us.csv,F2024-00028,customer_name,Knappe e.G.,Knappe e.G.,True
+ledger_us.csv,F2024-00028,subtotal,18432.50,18432.5000,True
+ledger_us.csv,F2024-00028,tax,3686.50,3686.5000,True
+ledger_us.csv,F2024-00028,total,22119.00,22119.0000,True
+ledger_us.csv,F2024-00028,currency,BDT,BDT,True
+ledger_us.csv,INV2025-00029,invoice_number,INV2025-00029,INV2025-00029,True
+ledger_us.csv,INV2025-00029,invoice_date,2026-06-04,2026-06-04,True
+ledger_us.csv,INV2025-00029,supplier_name,Hancock-John,Hancock-John,True
+ledger_us.csv,INV2025-00029,customer_name,Lowery PLC,Lowery PLC,True
+ledger_us.csv,INV2025-00029,subtotal,37318.82,37318.8200,True
+ledger_us.csv,INV2025-00029,tax,2798.91,2798.9100,True
+ledger_us.csv,INV2025-00029,total,40117.73,40117.7300,True
+ledger_us.csv,INV2025-00029,currency,EUR,EUR,True
+ledger_us.csv,INV2025-00030,invoice_number,INV2025-00030,INV2025-00030,True
+ledger_us.csv,INV2025-00030,invoice_date,2026-05-15,2026-05-15,True
+ledger_us.csv,INV2025-00030,supplier_name,Hughes-Bell,Hughes-Bell,True
+ledger_us.csv,INV2025-00030,customer_name,Adler Haering AG & Co. OHG,Adler Haering AG & Co. OHG,True
+ledger_us.csv,INV2025-00030,subtotal,8672.32,8672.3200,True
+ledger_us.csv,INV2025-00030,tax,1734.46,1734.4600,True
+ledger_us.csv,INV2025-00030,total,10406.78,10406.7800,True
+ledger_us.csv,INV2025-00030,currency,INR,INR,True
+digital_03.pdf,BL2026-00004,invoice_number,BL2026-00004,BL2026-00004,True
+digital_03.pdf,BL2026-00004,invoice_date,2026-11-04,2026-11-04,True
+digital_03.pdf,BL2026-00004,supplier_name,Stumpf Tschentscher AG & Co. KG,Stumpf Tschentscher AG & Co. KG,True
+digital_03.pdf,BL2026-00004,customer_name,Kohl AG,Date of issue: 04 Nov 2026 Kohl AG,False
+digital_03.pdf,BL2026-00004,subtotal,40625.48,40625.4800,True
+digital_03.pdf,BL2026-00004,tax,0.00,0.0000,True
+digital_03.pdf,BL2026-00004,total,40625.48,40625.4800,True
+digital_03.pdf,BL2026-00004,currency,INR,INR,True
+scan_03_medium.tiff,BL2026-00014,invoice_number,BL2026-00014,,False
+scan_03_medium.tiff,BL2026-00014,invoice_date,2026-08-01,,False
+scan_03_medium.tiff,BL2026-00014,supplier_name,"Harrison, Clarke and Jackson",,False
+scan_03_medium.tiff,BL2026-00014,customer_name,Budig Röhricht Stiftung & Co. KG,,False
+scan_03_medium.tiff,BL2026-00014,subtotal,61476.46,,False
+scan_03_medium.tiff,BL2026-00014,tax,4610.73,,False
+scan_03_medium.tiff,BL2026-00014,total,66087.19,,False
+scan_03_medium.tiff,BL2026-00014,currency,USD,,False
+ledger_eu.csv,F2025-00031,invoice_number,F2025-00031,F2025-00031,True
+ledger_eu.csv,F2025-00031,invoice_date,2026-02-12,2026-02-12,True
+ledger_eu.csv,F2025-00031,supplier_name,"Baxter, Le and Johnson","Baxter, Le and Johnson",True
+ledger_eu.csv,F2025-00031,customer_name,Müller Mans KGaA,M³ller Mans KGaA,True
+ledger_eu.csv,F2025-00031,subtotal,42823.49,42823.4900,True
+ledger_eu.csv,F2025-00031,tax,4282.35,4282.3500,True
+ledger_eu.csv,F2025-00031,total,47105.84,47105.8400,True
+ledger_eu.csv,F2025-00031,currency,USD,USD,True
+ledger_eu.csv,BL2026-00032,invoice_number,BL2026-00032,BL2026-00032,True
+ledger_eu.csv,BL2026-00032,invoice_date,2026-07-15,2026-07-15,True
+ledger_eu.csv,BL2026-00032,supplier_name,"Phillips, Tanner and Lee","Phillips, Tanner and Lee",True
+ledger_eu.csv,BL2026-00032,customer_name,Stumpf GbR,Stumpf GbR,True
+ledger_eu.csv,BL2026-00032,subtotal,67800.42,67800.4200,True
+ledger_eu.csv,BL2026-00032,tax,5085.03,5085.0300,True
+ledger_eu.csv,BL2026-00032,total,72885.45,72885.4500,True
+ledger_eu.csv,BL2026-00032,currency,BDT,BDT,True
+ledger_eu.csv,INV2025-00033,invoice_number,INV2025-00033,INV2025-00033,True
+ledger_eu.csv,INV2025-00033,invoice_date,2026-05-31,2026-05-31,True
+ledger_eu.csv,INV2025-00033,supplier_name,"Larson, Hanson and Mitchell","Larson, Hanson and Mitchell",True
+ledger_eu.csv,INV2025-00033,customer_name,"Fuller, Hammond and Saunders","Fuller, Hammond and Saunders",True
+ledger_eu.csv,INV2025-00033,subtotal,25287.29,25287.2900,True
+ledger_eu.csv,INV2025-00033,tax,3793.09,3793.0900,True
+ledger_eu.csv,INV2025-00033,total,29080.38,29080.3800,True
+ledger_eu.csv,INV2025-00033,currency,BDT,BDT,True
+digital_04.pdf,INV2026-00005,invoice_number,INV2026-00005,INV2026-00005,True
+digital_04.pdf,INV2026-00005,invoice_date,2026-09-25,2026-09-25,True
+digital_04.pdf,INV2026-00005,supplier_name,Geißler,GEISSLER,True
+digital_04.pdf,INV2026-00005,customer_name,Mentzel e.G.,Mentzel e.G.,True
+digital_04.pdf,INV2026-00005,subtotal,34808.76,34808.7600,True
+digital_04.pdf,INV2026-00005,tax,1740.44,1740.4400,True
+digital_04.pdf,INV2026-00005,total,36549.20,36549.2000,True
+digital_04.pdf,INV2026-00005,currency,INR,INR,True
+ledger_legacy.xls,XLS-1001,invoice_number,XLS-1001,XLS-1001,True
+ledger_legacy.xls,XLS-1001,invoice_date,2026-03-05,2026-03-05,True
+ledger_legacy.xls,XLS-1001,supplier_name,Alpha Supplies Ltd,Alpha Supplies Ltd,True
+ledger_legacy.xls,XLS-1001,customer_name,Beta Corp,Beta Corp,True
+ledger_legacy.xls,XLS-1001,subtotal,100.00,100.0000,True
+ledger_legacy.xls,XLS-1001,tax,15.00,15.0000,True
+ledger_legacy.xls,XLS-1001,total,115.00,115.0000,True
+ledger_legacy.xls,XLS-1001,currency,USD,USD,True
+ledger_legacy.xls,XLS-1002,invoice_number,XLS-1002,XLS-1002,True
+ledger_legacy.xls,XLS-1002,invoice_date,2026-03-07,2026-03-07,True
+ledger_legacy.xls,XLS-1002,supplier_name,Gamma Traders,Gamma Traders,True
+ledger_legacy.xls,XLS-1002,customer_name,Delta LLC,Delta LLC,True
+ledger_legacy.xls,XLS-1002,subtotal,250.50,250.5000,True
+ledger_legacy.xls,XLS-1002,tax,0.00,0.0000,True
+ledger_legacy.xls,XLS-1002,total,250.50,250.5000,True
+ledger_legacy.xls,XLS-1002,currency,EUR,EUR,True
+digital_05.pdf,BL2026-00006,invoice_number,BL2026-00006,BL2026-00006,True
+digital_05.pdf,BL2026-00006,invoice_date,2026-06-07,,False
+digital_05.pdf,BL2026-00006,supplier_name,Thompson-Marshall,"Flat 58, Williams Pine, Neilborough, B17 6XG",False
+digital_05.pdf,BL2026-00006,customer_name,Bradford-Bell,Bradford-Bell,True
+digital_05.pdf,BL2026-00006,subtotal,58716.09,58716.0900,True
+digital_05.pdf,BL2026-00006,tax,8807.41,8807.4100,True
+digital_05.pdf,BL2026-00006,total,67523.50,67523.5000,True
+digital_05.pdf,BL2026-00006,currency,INR,INR,True
+digital_06.pdf,BL2025-00007,invoice_number,BL2025-00007,BL2025-00007,True
+digital_06.pdf,BL2025-00007,invoice_date,2026-09-19,2026-09-19,True
+digital_06.pdf,BL2025-00007,supplier_name,Bowen-Lopez,Bowen-Lopez,True
+digital_06.pdf,BL2025-00007,customer_name,Davis Inc,Date of issue: 19/09/2026 Davis Inc,False
+digital_06.pdf,BL2025-00007,subtotal,87994.82,87994.8200,True
+digital_06.pdf,BL2025-00007,tax,17598.96,17598.9600,True
+digital_06.pdf,BL2025-00007,total,105593.78,105593.7800,True
+digital_06.pdf,BL2025-00007,currency,INR,INR,True
+digital_07_total_mismatch.pdf,IN2024-00008,invoice_number,IN2024-00008,IN2024-00008,True
+digital_07_total_mismatch.pdf,IN2024-00008,invoice_date,2026-04-10,2026-04-10,True
+digital_07_total_mismatch.pdf,IN2024-00008,supplier_name,May-Evans,"Osborn, Martin and Martinez",False
+digital_07_total_mismatch.pdf,IN2024-00008,customer_name,"Osborn, Martin and Martinez","Osborn, Martin and Martinez",True
+digital_07_total_mismatch.pdf,IN2024-00008,subtotal,85805.81,85805.8100,True
+digital_07_total_mismatch.pdf,IN2024-00008,tax,8580.58,8580.5800,True
+digital_07_total_mismatch.pdf,IN2024-00008,total,94387.39,94387.3900,True
+digital_07_total_mismatch.pdf,IN2024-00008,currency,INR,INR,True
+digital_08_line_math.pdf,INV2026-00009,invoice_number,INV2026-00009,INV2026-00009,True
+digital_08_line_math.pdf,INV2026-00009,invoice_date,2026-04-12,2026-04-12,True
+digital_08_line_math.pdf,INV2026-00009,supplier_name,Röhricht,Wende,False
+digital_08_line_math.pdf,INV2026-00009,customer_name,Wende,Wende,True
+digital_08_line_math.pdf,INV2026-00009,subtotal,18330.32,18330.3200,True
+digital_08_line_math.pdf,INV2026-00009,tax,2749.55,2749.5500,True
+digital_08_line_math.pdf,INV2026-00009,total,21079.87,21079.8700,True
+digital_08_line_math.pdf,INV2026-00009,currency,USD,USD,True
+digital_09_missing_customer.pdf,IN2024-00010,invoice_number,IN2024-00010,IN2024-00010,True
+digital_09_missing_customer.pdf,IN2024-00010,invoice_date,2026-01-03,2026-01-03,True
+digital_09_missing_customer.pdf,IN2024-00010,supplier_name,Nicholls-Murphy,"6 Danielle Avenue, Zoechester, G1 5XL",False
+digital_09_missing_customer.pdf,IN2024-00010,customer_name,,,True
+digital_09_missing_customer.pdf,IN2024-00010,subtotal,7029.48,7029.4800,True
+digital_09_missing_customer.pdf,IN2024-00010,tax,1405.90,1405.9000,True
+digital_09_missing_customer.pdf,IN2024-00010,total,8435.38,8435.3800,True
+digital_09_missing_customer.pdf,IN2024-00010,currency,INR,INR,True
