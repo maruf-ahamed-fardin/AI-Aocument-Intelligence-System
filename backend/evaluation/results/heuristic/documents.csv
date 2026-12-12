@@ -1,0 +1,29 @@
+file,category,expect,pages,status,error,seconds,invoices_expected,invoices_found
+digital_00.pdf,digital_pdf,success,1,needs_review,,0.11,1,1
+scan_00_light.png,scanned_image,success,1,failed,extract: Text could not be read from any page (OCR failed),0.174,1,0
+scan_04_light.pdf,scanned_pdf,success,2,failed,extract: Text could not be read from any page (OCR failed),0.277,1,0
+multi_05_invoices.pdf,multi_invoice_pdf,success,7,needs_review,,0.13,5,5
+ledger_0.xlsx,spreadsheet,success,2,completed,,0.468,3,3
+broken_truncated.pdf,broken,failure_or_repair,0,failed,ingest: Corrupted PDF that could not be repaired: Failed to open file <file> as type pdf.,0.023,0,0
+digital_01.pdf,digital_pdf,success,1,needs_review,,0.063,1,1
+scan_01_heavy.png,scanned_image,success,1,failed,extract: Text could not be read from any page (OCR failed),0.202,1,0
+scan_05_heavy.pdf,scanned_pdf,success,1,failed,extract: Text could not be read from any page (OCR failed),0.195,1,0
+ledger_1.xlsx,spreadsheet,success,2,completed,,0.087,3,3
+broken_garbage.pdf,broken,failure,0,failed,ingest: Corrupted PDF that could not be repaired: Failed to open file <file> as type pdf.,0.025,0,0
+digital_02.pdf,digital_pdf,success,1,needs_review,,0.063,1,1
+scan_02_medium.jpg,scanned_image,success,1,failed,extract: Text could not be read from any page (OCR failed),0.116,1,0
+ledger_us.csv,spreadsheet,success,1,completed,,0.067,3,3
+broken_encrypted.pdf,broken,failure,0,failed,ingest: PDF is password-protected,0.055,0,0
+digital_03.pdf,digital_pdf,success,1,needs_review,,0.063,1,1
+scan_03_medium.tiff,scanned_image,success,1,failed,extract: Text could not be read from any page (OCR failed),0.134,1,0
+ledger_eu.csv,spreadsheet,success,1,completed,,0.273,3,3
+broken_empty.pdf,broken,failure,0,rejected,File is empty,0.0,0,0
+digital_04.pdf,digital_pdf,success,1,needs_review,,0.071,1,1
+ledger_legacy.xls,spreadsheet,success,1,completed,,0.071,2,2
+broken_not_a_pdf.pdf,broken,failure,0,rejected,"Unsupported file type. Accepted: PDF, JPG, PNG, TIFF, XLSX, XLS, CSV",0.0,0,0
+digital_05.pdf,digital_pdf,success,2,needs_review,,0.067,1,1
+broken_image.png,broken,failure,0,failed,ingest: Corrupted or unreadable image: cannot identify image file <file>,0.104,0,0
+digital_06.pdf,digital_pdf,success,1,needs_review,,0.063,1,1
+digital_07_total_mismatch.pdf,digital_pdf,success,1,needs_review,,0.066,1,1
+digital_08_line_math.pdf,digital_pdf,success,1,needs_review,,0.064,1,1
+digital_09_missing_customer.pdf,digital_pdf,success,1,needs_review,,0.062,1,1
