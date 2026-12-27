@@ -161,6 +161,33 @@ export interface CreateInvoiceLineIn {
   unit_price: string;
 }
 
+export interface SavedTemplateIn {
+  name: string;
+  mode: "visual" | "html";
+  design_config: Record<string, unknown>;
+  custom_html?: string | null;
+  is_default?: boolean;
+}
+
+export interface SavedTemplatePatch {
+  name?: string;
+  mode?: "visual" | "html";
+  design_config?: Record<string, unknown>;
+  custom_html?: string | null;
+  is_default?: boolean;
+}
+
+export interface SavedTemplateOut {
+  id: string;
+  name: string;
+  mode: "visual" | "html";
+  design_config: Record<string, unknown>;
+  custom_html: string | null;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface CreateInvoicePayload {
   invoice_number: string;
   invoice_date: string;
@@ -370,7 +397,7 @@ async function parseError(res: Response): Promise<ApiError> {
 }
 
 async function request<T>(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   opts: { query?: Query; json?: unknown; body?: BodyInit; signal?: AbortSignal } = {},
 ): Promise<T> {
@@ -505,6 +532,14 @@ export const api = {
     request<UploadResult>("POST", "/api/invoices/generate", {
       json: { ...payload, save_to_documents: true },
     }),
+
+  listSavedTemplates: () => request<SavedTemplateOut[]>("GET", "/api/invoice-templates"),
+  saveTemplate: (body: SavedTemplateIn) =>
+    request<SavedTemplateOut>("POST", "/api/invoice-templates", { json: body }),
+  updateSavedTemplate: (id: string, body: SavedTemplatePatch) =>
+    request<SavedTemplateOut>("PATCH", `/api/invoice-templates/${encodeURIComponent(id)}`, { json: body }),
+  deleteSavedTemplate: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/invoice-templates/${encodeURIComponent(id)}`),
 
   search: (params: SearchParams) => request<SearchResponse>("GET", "/api/search", { query: { ...params } }),
 

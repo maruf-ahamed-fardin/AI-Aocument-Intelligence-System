@@ -1,8 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { api, errorMessage, type CreateInvoicePayload, type UploadResult } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  errorMessage,
+  type CreateInvoicePayload,
+  type SavedTemplateOut,
+  type UploadResult,
+} from "@/lib/api";
 import { multiplyUnits, percentUnits, unitsToString } from "@/lib/decimal";
 import {
   compileCustomHtml,
@@ -31,6 +37,7 @@ import { DesignStudioPanel } from "./DesignStudioPanel";
 import { InvoicePreview } from "./InvoicePreview";
 
 const CURRENCIES = ["USD", "EUR", "GBP", "BDT", "CAD", "AUD"];
+const DRAFT_DESIGN_KEY = "docdesk-active-invoice-design";
 
 interface FormLine {
   key: number;
@@ -39,17 +46,12 @@ interface FormLine {
   unit_price: string;
 }
 
-let lineSeq = 0;
-const nextLineKey = () => ++lineSeq;
+const INITIAL_LINE: FormLine = { key: 1, description: "", quantity: "1", unit_price: "0.00" };
 
 function isoToday(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().slice(0, 10);
-}
-
-function emptyLine(): FormLine {
-  return { key: nextLineKey(), description: "", quantity: "1", unit_price: "0.00" };
 }
 
 function defaultState() {
@@ -94,18 +96,81 @@ function printInvoiceHtml(html: string) {
 
 export function InvoiceBuilder() {
   const { notify } = useToast();
+  const lineSeqRef = useRef(1);
+  const nextKey = () => {
+    lineSeqRef.current += 1;
+    return lineSeqRef.current;
+  };
   const [form, setForm] = useState(defaultState);
-  const [lines, setLines] = useState<FormLine[]>(() => [emptyLine()]);
+  const [lines, setLines] = useState<FormLine[]>([INITIAL_LINE]);
   const [design, setDesign] = useState<DesignConfig>(() => createPresetDesign("stripe"));
   const [mode, setMode] = useState<"visual" | "html">("visual");
   const [customHtml, setCustomHtml] = useState<string>(() =>
     exportDesignAsTemplateHtml(createPresetDesign("stripe")),
   );
+  const [savedTemplates, setSavedTemplates] = useState<SavedTemplateOut[]>([]);
+  const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"studio" | "data">("studio");
   const [mobileTab, setMobileTab] = useState<"design" | "data" | "preview">("design");
   const [busy, setBusy] = useState<"download" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedDoc, setSavedDoc] = useState<UploadResult | null>(null);
+
+  // Load saved custom designs from backend (and apply the default design if one exists).
+  useEffect(() => {
+    let active = true;
+    api
+      .listSavedTemplates()
+      .then((items) => {
+        if (!active) return;
+        setSavedTemplates(items);
+        const def = items.find((t) => t.is_default);
+        if (def) {
+          const cfg = def.design_config as Partial<DesignConfig>;
+          if (cfg && Array.isArray(cfg.sections)) {
+            setDesign(cfg as DesignConfig);
+          }
+          if (def.custom_html) setCustomHtml(def.custom_html);
+          setMode(def.mode === "html" ? "html" : "visual");
+          setActiveSavedId(def.id);
+        }
+      })
+      .catch(() => {
+        // Fallback to localStorage backup when backend is unreachable
+        try {
+          const raw = localStorage.getItem("docdesk-saved-invoice-designs");
+          if (raw && active) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) setSavedTemplates(parsed);
+          }
+        } catch {
+          // ignore
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-persist active working design draft locally so page reloads don't lose tweaks.
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT_DESIGN_KEY, JSON.stringify({ design, mode, customHtml }));
+    } catch {
+      // ignore quota errors
+    }
+  }, [design, mode, customHtml]);
+
+  function selectSavedTemplate(tpl: SavedTemplateOut) {
+    const cfg = tpl.design_config as Partial<DesignConfig>;
+    if (cfg && Array.isArray(cfg.sections)) {
+      setDesign(cfg as DesignConfig);
+    }
+    if (tpl.custom_html) setCustomHtml(tpl.custom_html);
+    setMode(tpl.mode === "html" ? "html" : "visual");
+    setActiveSavedId(tpl.id);
+    notify(`Loaded "${tpl.name}".`, "info");
+  }
 
   const totals = useMemo(() => {
     let subtotalUnits = BigInt(0);
@@ -176,9 +241,9 @@ export function InvoiceBuilder() {
   function fillSample() {
     setForm(sampleState());
     setLines([
-      { key: nextLineKey(), description: "Product UI/UX Design Sprint", quantity: "2", unit_price: "1500.00" },
-      { key: nextLineKey(), description: "Next.js Frontend Implementation", quantity: "1", unit_price: "2400.00" },
-      { key: nextLineKey(), description: "QA & Deployment Setup", quantity: "3", unit_price: "250.00" },
+      { key: nextKey(), description: "Product UI/UX Design Sprint", quantity: "2", unit_price: "1500.00" },
+      { key: nextKey(), description: "Next.js Frontend Implementation", quantity: "1", unit_price: "2400.00" },
+      { key: nextKey(), description: "QA & Deployment Setup", quantity: "3", unit_price: "250.00" },
     ]);
     setError(null);
     setSavedDoc(null);
@@ -187,7 +252,7 @@ export function InvoiceBuilder() {
 
   function resetAll() {
     setForm(defaultState());
-    setLines([emptyLine()]);
+    setLines([{ key: nextKey(), description: "", quantity: "1", unit_price: "0.00" }]);
     setError(null);
     setSavedDoc(null);
   }
@@ -364,6 +429,11 @@ export function InvoiceBuilder() {
                 customHtml={customHtml}
                 onCustomHtmlChange={setCustomHtml}
                 supplierName={form.supplier_name}
+                savedTemplates={savedTemplates}
+                onSavedTemplatesChange={setSavedTemplates}
+                activeSavedId={activeSavedId}
+                onSelectSaved={selectSavedTemplate}
+                onActiveSavedIdChange={setActiveSavedId}
               />
             </Card>
           </div>
@@ -381,6 +451,11 @@ export function InvoiceBuilder() {
                 customHtml={customHtml}
                 onCustomHtmlChange={setCustomHtml}
                 supplierName={form.supplier_name}
+                savedTemplates={savedTemplates}
+                onSavedTemplatesChange={setSavedTemplates}
+                activeSavedId={activeSavedId}
+                onSelectSaved={selectSavedTemplate}
+                onActiveSavedIdChange={setActiveSavedId}
               />
             </Card>
           </div>
@@ -502,7 +577,9 @@ export function InvoiceBuilder() {
                 <button
                   type="button"
                   className={buttonClass("secondary", "sm")}
-                  onClick={() => setLines((prev) => [...prev, emptyLine()])}
+                  onClick={() =>
+                    setLines((prev) => [...prev, { key: nextKey(), description: "", quantity: "1", unit_price: "0.00" }])
+                  }
                 >
                   <Icon name="plus" size={14} /> Add row
                 </button>

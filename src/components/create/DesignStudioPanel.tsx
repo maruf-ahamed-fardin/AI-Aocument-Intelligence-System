@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { api, errorMessage, type SavedTemplateOut } from "@/lib/api";
 import {
   createPresetDesign,
   exportDesignAsTemplateHtml,
@@ -32,39 +33,171 @@ const ACCENT_SWATCHES = [
   "#db2777",
   "#dc2626",
   "#b45309",
+  "#f97316",
+  "#7f1d1d",
 ];
 
 const WATERMARK_CHIPS = ["", "PAID", "DRAFT", "CONFIDENTIAL", "ORIGINAL", "COPY"];
-const SAVED_KEY = "docdesk-saved-invoice-designs";
-
-interface SavedDesign {
-  id: string;
-  name: string;
-  mode: "visual" | "html";
-  design: DesignConfig;
-  customHtml: string;
-}
-
-function loadSavedDesigns(): SavedDesign[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(SAVED_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+const FALLBACK_KEY = "docdesk-saved-invoice-designs";
 
 function MiniThumbnail({ preset }: { preset: InvoicePresetMeta }) {
-  const isDark = preset.headerBg !== "#ffffff" && preset.headerBg !== "#fbfaf7" && preset.headerBg !== "#f6f8fa" && preset.headerBg !== "#f1f8f5" && preset.headerBg !== "#f5f3ff";
+  if (preset.id === "sidebar") {
+    return (
+      <div className="flex h-20 w-full overflow-hidden rounded border border-line bg-white">
+        <div className="w-[34%] space-y-1.5 p-1.5" style={{ background: preset.accent }}>
+          <div className="h-1.5 w-6 rounded bg-white/90" />
+          <div className="h-1 w-4 rounded bg-white/50" />
+          <div className="mt-4 h-3 rounded bg-black/25" />
+        </div>
+        <div className="flex-1 space-y-1.5 p-2">
+          <div className="h-2 w-10 rounded bg-black/80" />
+          <div className="h-1 w-full rounded bg-black/10" />
+          <div className="h-1 w-full rounded bg-black/10" />
+          <div className="ml-auto h-1.5 w-8 rounded" style={{ background: preset.accent }} />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "bento") {
+    return (
+      <div className="h-20 w-full space-y-1 rounded border border-line bg-[#f4f4f6] p-1.5">
+        <div className="flex h-6 gap-1">
+          <div className="flex-1 rounded bg-[#18181b]" />
+          <div className="w-8 rounded" style={{ background: preset.accent }} />
+        </div>
+        <div className="flex h-4 gap-1">
+          <div className="flex-1 rounded bg-white" />
+          <div className="flex-1 rounded bg-white" />
+          <div className="flex-1 rounded bg-white" />
+        </div>
+        <div className="h-6 rounded bg-white" />
+      </div>
+    );
+  }
+  if (preset.id === "receipt") {
+    return (
+      <div className="grid h-20 w-full place-items-center rounded border border-line bg-[#f3f4f6] p-1.5">
+        <div className="flex h-full w-12 flex-col items-center justify-between border border-dashed border-black/30 bg-white px-1 py-1.5">
+          <div className="h-1.5 w-6 rounded bg-black/70" />
+          <div className="w-full border-t border-dotted border-black/30" />
+          <div className="h-1 w-full rounded bg-black/15" />
+          <div className="h-1 w-full rounded bg-black/15" />
+          <div className="h-2 w-8 bg-[repeating-linear-gradient(90deg,#111_0_1px,transparent_1px_2px)]" />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "frame") {
+    return (
+      <div className="relative h-20 w-full rounded border-2 border-[#1c1917] bg-[#fffef9] p-1">
+        <div className="flex h-full flex-col items-center justify-between border p-1.5" style={{ borderColor: preset.accent }}>
+          <div className="h-3 w-3 rounded-full border" style={{ borderColor: preset.accent }} />
+          <div className="h-1 w-10 rounded bg-black/20" />
+          <div className="h-1.5 w-12 rounded" style={{ background: preset.accent, opacity: 0.7 }} />
+        </div>
+        <span className="pointer-events-none absolute inset-0 grid -rotate-12 place-items-center text-[8px] font-black tracking-[0.16em] text-black/15">WM</span>
+      </div>
+    );
+  }
+  if (preset.id === "brutalist") {
+    return (
+      <div className="flex h-20 w-full flex-col overflow-hidden rounded border-2 border-[#111] bg-white">
+        <div className="flex h-6 border-b-2 border-[#111]">
+          <div className="w-3/5 border-r-2 border-[#111] bg-[#facc15]" />
+          <div className="flex-1 bg-white" />
+        </div>
+        <div className="flex-1 bg-white p-1.5">
+          <div className="h-1.5 w-full bg-[#111]" />
+          <div className="mt-1 h-1 w-3/4 bg-black/20" />
+        </div>
+        <div className="flex h-4 border-t-2 border-[#111]">
+          <div className="w-1/2 border-r-2 border-[#111]" />
+          <div className="flex-1" style={{ background: preset.accent }} />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "ledger") {
+    return (
+      <div className="flex h-20 w-full overflow-hidden rounded border border-line bg-white">
+        <div className="w-2 shrink-0" style={{ background: preset.accent }} />
+        <div className="flex-1 space-y-1.5 p-2">
+          <div className="h-2 w-10 rounded bg-black/80" />
+          <div className="flex items-center gap-1"><span className="h-1.5 w-2 rounded" style={{ background: preset.accent }} /><span className="h-1 flex-1 rounded bg-black/15" /></div>
+          <div className="flex items-center gap-1"><span className="h-1.5 w-2 rounded" style={{ background: preset.accent }} /><span className="h-1 flex-1 rounded bg-black/15" /></div>
+          <div className="h-3 rounded bg-slate-100" />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "ticket") {
+    return (
+      <div className="flex h-20 w-full flex-col overflow-hidden rounded border border-slate-300 bg-white">
+        <div className="flex h-7 items-center justify-between bg-slate-50 px-2">
+          <div className="h-1.5 w-8 rounded bg-black/60" />
+          <div className="h-3 w-7 rounded" style={{ background: preset.accent }} />
+        </div>
+        <div className="border-t-2 border-dashed border-slate-300" />
+        <div className="flex flex-1 flex-col justify-between p-2">
+          <div className="h-1 w-full rounded bg-black/15" />
+          <div className="mx-auto h-2 w-10 bg-[repeating-linear-gradient(90deg,#334155_0_1px,transparent_1px_2px)]" />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "wave" || preset.id === "ribbon") {
+    return (
+      <div className="relative flex h-20 w-full flex-col justify-between overflow-hidden rounded border border-line bg-white">
+        <div>
+          <div className="h-6 w-full" style={{ background: preset.accent }} />
+          {preset.id === "ribbon" ? (
+            <div className="mx-1.5 -mt-2 flex gap-1">
+              <span className="h-3 flex-1 rounded-sm border border-slate-200 bg-white" />
+              <span className="h-3 flex-1 rounded-sm border border-slate-200 bg-white" />
+              <span className="h-3 flex-1 rounded-sm bg-[#111827]" />
+            </div>
+          ) : (
+            <div className="-mt-2 h-3 w-full rounded-b-[50%]" style={{ background: preset.accent }} />
+          )}
+        </div>
+        <div className="space-y-1 px-2 pb-2">
+          <div className="h-1 w-full rounded bg-black/15" />
+          <div className="ml-auto h-2 w-8 rounded-sm" style={{ background: preset.accent }} />
+        </div>
+      </div>
+    );
+  }
+  if (preset.id === "magazine") {
+    return (
+      <div className="relative flex h-20 w-full flex-col overflow-hidden rounded border border-line bg-white p-1.5">
+        <div className="flex items-end justify-between border-b-2 border-[#111] pb-1">
+          <div className="h-3 w-12 rounded-sm bg-[#111]" />
+          <div className="h-4 w-7 rounded-sm border-r-2 bg-slate-100" style={{ borderColor: preset.accent }} />
+        </div>
+        <div className="flex flex-1 gap-1.5 pt-1.5">
+          <div className="w-1/3 border-r border-slate-200 pr-1"><div className="h-1 w-full rounded bg-black/20" /></div>
+          <div className="flex-1 space-y-1"><div className="h-1 w-full rounded bg-black/15" /><div className="h-1 w-3/4 rounded bg-black/15" /></div>
+        </div>
+        <span className="pointer-events-none absolute inset-0 grid -rotate-12 place-items-center text-[8px] font-black tracking-[0.16em] text-black/15">WM</span>
+      </div>
+    );
+  }
+
+  const lightHeaders = new Set([
+    "#ffffff",
+    "#fbfaf7",
+    "#f6f8fa",
+    "#f1f8f5",
+    "#f5f3ff",
+    "#fff1f2",
+    "#fcfbf7",
+  ]);
+  const isDark = !lightHeaders.has(preset.headerBg.toLowerCase());
   return (
     <div
       className="relative h-20 w-full overflow-hidden rounded border border-line"
       style={{ background: preset.pageBg }}
     >
-      {/* Header strip */}
       <div
         className="flex h-7 items-center justify-between px-2"
         style={{
@@ -77,12 +210,8 @@ function MiniThumbnail({ preset }: { preset: InvoicePresetMeta }) {
           className="h-1.5 w-10 rounded-full"
           style={{ background: isDark ? "#ffffff" : preset.headerFg, opacity: isDark ? 0.9 : 0.75 }}
         />
-        <span
-          className="h-2 w-6 rounded-sm"
-          style={{ background: preset.accent }}
-        />
+        <span className="h-2 w-6 rounded-sm" style={{ background: preset.accent }} />
       </div>
-      {/* Mini body lines */}
       <div className="space-y-1.5 px-2 pt-2">
         <div className="flex gap-1.5">
           <span className="h-1 w-8 rounded bg-black/15" />
@@ -96,12 +225,20 @@ function MiniThumbnail({ preset }: { preset: InvoicePresetMeta }) {
         </div>
       </div>
       {preset.defaultWatermark && (
-        <span className="pointer-events-none absolute inset-0 grid place-items-center -rotate-12 text-[9px] font-black tracking-[0.18em] text-black/15">
+        <span className="pointer-events-none absolute inset-0 grid -rotate-12 place-items-center text-[9px] font-black tracking-[0.18em] text-black/15">
           WATERMARK
         </span>
       )}
     </div>
   );
+}
+
+function writeLocalBackup(items: SavedTemplateOut[]) {
+  try {
+    localStorage.setItem(FALLBACK_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export function DesignStudioPanel({
@@ -112,6 +249,11 @@ export function DesignStudioPanel({
   customHtml,
   onCustomHtmlChange,
   supplierName,
+  savedTemplates,
+  onSavedTemplatesChange,
+  activeSavedId,
+  onSelectSaved,
+  onActiveSavedIdChange,
 }: {
   design: DesignConfig;
   onDesignChange: (next: DesignConfig) => void;
@@ -120,22 +262,30 @@ export function DesignStudioPanel({
   customHtml: string;
   onCustomHtmlChange: (html: string) => void;
   supplierName: string;
+  savedTemplates: SavedTemplateOut[];
+  onSavedTemplatesChange: (next: SavedTemplateOut[]) => void;
+  activeSavedId: string | null;
+  onSelectSaved: (tpl: SavedTemplateOut) => void;
+  onActiveSavedIdChange: (id: string | null) => void;
 }) {
   const { notify } = useToast();
-  const [studioTab, setStudioTab] = useState<"templates" | "mix" | "html">("templates");
+  const [studioTab, setStudioTab] = useState<"templates" | "mix" | "html" | "saved">("templates");
   const [category, setCategory] = useState<"all" | TemplateCategory>("all");
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [overIdx, setOverIdx] = useState<number | null>(null);
-  const [savedList, setSavedList] = useState<SavedDesign[]>(loadSavedDesigns);
   const [saveName, setSaveName] = useState("");
+  const [savingBusy, setSavingBusy] = useState(false);
   const htmlRef = useRef<HTMLTextAreaElement>(null);
 
   const filteredPresets =
     category === "all" ? INVOICE_PRESETS : INVOICE_PRESETS.filter((p) => p.category === category);
 
+  const activeSaved = savedTemplates.find((s) => s.id === activeSavedId) ?? null;
+
   function applyPreset(id: TemplateId) {
     onDesignChange(createPresetDesign(id, design.logoDataUrl));
     onModeChange("visual");
+    onActiveSavedIdChange(null);
     const meta = INVOICE_PRESETS.find((p) => p.id === id);
     if (meta) notify(`Applied "${meta.name}" template.`, "info");
   }
@@ -203,56 +353,195 @@ export function DesignStudioPanel({
     });
   }
 
-  function saveCurrentDesign() {
+  async function handleSaveNew(setDefault = false) {
     const name = saveName.trim();
     if (!name) {
-      notify("Enter a name to save this design.", "error");
+      notify("Enter a name for your custom design.", "error");
       return;
     }
-    const entry: SavedDesign = {
-      id: `d-${Date.now()}`,
-      name,
-      mode,
-      design,
-      customHtml,
+    setSavingBusy(true);
+    try {
+      const created = await api.saveTemplate({
+        name,
+        mode,
+        design_config: design as unknown as Record<string, unknown>,
+        custom_html: mode === "html" ? customHtml : customHtml || null,
+        is_default: setDefault,
+      });
+      const base = setDefault ? savedTemplates.map((t) => ({ ...t, is_default: false })) : savedTemplates;
+      const next = [created, ...base];
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      onActiveSavedIdChange(created.id);
+      setSaveName("");
+      notify(`Saved "${created.name}" to your database.`, "success");
+      setStudioTab("saved");
+    } catch {
+      const localItem: SavedTemplateOut = {
+        id: `local-${Date.now()}`,
+        name,
+        mode,
+        design_config: design as unknown as Record<string, unknown>,
+        custom_html: mode === "html" ? customHtml : customHtml || null,
+        is_default: setDefault,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      const base = setDefault ? savedTemplates.map((t) => ({ ...t, is_default: false })) : savedTemplates;
+      const next = [localItem, ...base];
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      onActiveSavedIdChange(localItem.id);
+      setSaveName("");
+      notify(`Saved "${name}" locally (backend unavailable).`, "info");
+    } finally {
+      setSavingBusy(false);
+    }
+  }
+
+  async function handleOverwrite(targetId: string) {
+    const existing = savedTemplates.find((s) => s.id === targetId);
+    if (!existing) return;
+    setSavingBusy(true);
+    try {
+      const updated = await api.updateSavedTemplate(targetId, {
+        mode,
+        design_config: design as unknown as Record<string, unknown>,
+        custom_html: mode === "html" ? customHtml : customHtml || null,
+      });
+      const next = savedTemplates.map((s) => (s.id === targetId ? updated : s));
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      notify(`Updated "${existing.name}".`, "success");
+    } catch {
+      const next = savedTemplates.map((s) =>
+        s.id === targetId
+          ? {
+              ...s,
+              mode,
+              design_config: design as unknown as Record<string, unknown>,
+              custom_html: customHtml,
+              updated_at: new Date().toISOString(),
+            }
+          : s,
+      );
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      notify(`Updated "${existing.name}" locally.`, "info");
+    } finally {
+      setSavingBusy(false);
+    }
+  }
+
+  async function handleSetDefault(targetId: string) {
+    try {
+      await api.updateSavedTemplate(targetId, { is_default: true });
+      const next = savedTemplates.map((s) => ({ ...s, is_default: s.id === targetId }));
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      notify("Default invoice design updated.", "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  async function handleDelete(targetId: string) {
+    const target = savedTemplates.find((s) => s.id === targetId);
+    try {
+      if (!targetId.startsWith("local-")) await api.deleteSavedTemplate(targetId);
+      const next = savedTemplates.filter((s) => s.id !== targetId);
+      onSavedTemplatesChange(next);
+      writeLocalBackup(next);
+      if (activeSavedId === targetId) onActiveSavedIdChange(null);
+      notify(`Deleted "${target?.name ?? "design"}".`, "info");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  function exportJson() {
+    const payload = JSON.stringify(
+      {
+        version: 1,
+        name: activeSaved?.name || "Custom Design",
+        mode,
+        design,
+        customHtml,
+      },
+      null,
+      2,
+    );
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(activeSaved?.name || "invoice-design").replace(/[^\w.\-]/g, "_")}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify("Design exported as JSON backup.", "success");
+  }
+
+  function importJson(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (parsed.design && Array.isArray(parsed.design.sections)) {
+          onDesignChange(parsed.design as DesignConfig);
+        }
+        if (typeof parsed.customHtml === "string") onCustomHtmlChange(parsed.customHtml);
+        if (parsed.mode === "html" || parsed.mode === "visual") onModeChange(parsed.mode);
+        if (typeof parsed.name === "string") setSaveName(parsed.name);
+        notify("Design imported! Click Save to keep it permanently.", "success");
+      } catch {
+        notify("Invalid JSON design file.", "error");
+      }
     };
-    const next = [entry, ...savedList.slice(0, 11)];
-    setSavedList(next);
-    setSaveName("");
-    try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(next));
-    } catch {
-      // ignore quota issues
-    }
-    notify(`Saved "${name}" to your designs.`, "success");
-  }
-
-  function loadSaved(s: SavedDesign) {
-    onDesignChange(s.design);
-    if (s.customHtml) onCustomHtmlChange(s.customHtml);
-    onModeChange(s.mode);
-    notify(`Loaded "${s.name}".`, "info");
-  }
-
-  function deleteSaved(id: string) {
-    const next = savedList.filter((s) => s.id !== id);
-    setSavedList(next);
-    try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
+    reader.readAsText(file);
   }
 
   return (
     <div className="space-y-4">
+      {/* Always-visible quick Save bar */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ember-200 bg-ember-50/40 p-2.5">
+        <Icon name="bookmark" size={15} className="shrink-0 text-ember-600" />
+        <input
+          className={cx(inputClass, "h-8 min-w-[140px] flex-1 bg-white text-xs sm:h-8")}
+          placeholder={activeSaved ? `Save copy or update "${activeSaved.name}"…` : "Name your customized design…"}
+          value={saveName}
+          maxLength={64}
+          onChange={(e) => setSaveName(e.target.value)}
+        />
+        <button
+          type="button"
+          disabled={savingBusy}
+          onClick={() => void handleSaveNew(false)}
+          className={buttonClass("accent", "sm")}
+        >
+          {savingBusy ? "Saving…" : "Save design"}
+        </button>
+        {activeSaved && (
+          <button
+            type="button"
+            disabled={savingBusy}
+            onClick={() => void handleOverwrite(activeSaved.id)}
+            className={buttonClass("secondary", "sm")}
+            title={`Overwrite "${activeSaved.name}" with current changes`}
+          >
+            Update
+          </button>
+        )}
+      </div>
+
       {/* Studio Tab Switcher */}
-      <div className="flex flex-wrap gap-1 rounded-lg border border-line bg-ink-50/70 p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-ink-50/70 p-1 sm:grid-cols-4">
         {(
           [
             { id: "templates", label: `Templates (${INVOICE_PRESETS.length})`, icon: "layout" },
-            { id: "mix", label: "Mix & Watermark", icon: "sparkles" },
+            { id: "mix", label: "Mix & WM", icon: "sparkles" },
             { id: "html", label: "HTML Code", icon: "code" },
+            { id: "saved", label: `My Saved (${savedTemplates.length})`, icon: "bookmark" },
           ] as const
         ).map((t) => {
           const active = studioTab === t.id;
@@ -262,25 +551,25 @@ export function DesignStudioPanel({
               type="button"
               onClick={() => setStudioTab(t.id)}
               className={cx(
-                "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-semibold transition-all",
+                "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 text-xs font-semibold transition-all",
                 active
                   ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-100"
                   : "text-ink-500 hover:text-ink-900",
               )}
             >
-              <Icon name={t.icon} size={14} className={active ? "text-ember-600" : ""} />
+              <Icon name={t.icon} size={13} className={active ? "text-ember-600" : ""} />
               {t.label}
             </button>
           );
         })}
       </div>
 
-      {/* ---------------- TAB 1: TEMPLATES GALLERY ---------------- */}
+      {/* ---------------- TAB 1: TEMPLATES GALLERY (20) ---------------- */}
       {studioTab === "templates" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
-              {(["all", "minimal", "tech", "bold"] as const).map((c) => (
+              {(["all", "unique", "minimal", "tech", "bold"] as const).map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -312,9 +601,9 @@ export function DesignStudioPanel({
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="scrollbar-thin grid max-h-[540px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
             {filteredPresets.map((preset) => {
-              const active = mode === "visual" && design.presetId === preset.id;
+              const active = mode === "visual" && !activeSavedId && design.presetId === preset.id;
               return (
                 <button
                   key={preset.id}
@@ -336,59 +625,12 @@ export function DesignStudioPanel({
               );
             })}
           </div>
-
-          {/* Save / Load Custom Designs */}
-          <div className="space-y-2.5 rounded-lg border border-line bg-paper/50 p-3">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-700">
-              <Icon name="bookmark" size={14} className="text-ember-600" />
-              Save current design
-            </p>
-            <div className="flex gap-2">
-              <input
-                className={cx(inputClass, "h-9 flex-1 text-xs")}
-                placeholder="e.g. My Agency Bold"
-                value={saveName}
-                maxLength={48}
-                onChange={(e) => setSaveName(e.target.value)}
-              />
-              <button type="button" onClick={saveCurrentDesign} className={buttonClass("secondary", "sm")}>
-                Save
-              </button>
-            </div>
-            {savedList.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {savedList.map((s) => (
-                  <span
-                    key={s.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => loadSaved(s)}
-                      className="font-medium text-ink-800 hover:text-ember-600"
-                    >
-                      {s.name}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteSaved(s.id)}
-                      aria-label={`Delete ${s.name}`}
-                      className="text-ink-400 hover:text-red-600"
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       )}
 
       {/* ---------------- TAB 2: MIX, DRAG & WATERMARK ---------------- */}
       {studioTab === "mix" && (
         <div className="space-y-5">
-          {/* Watermark controls */}
           <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-700">
@@ -421,7 +663,7 @@ export function DesignStudioPanel({
               <div className="space-y-3 pt-1">
                 <div>
                   <label htmlFor="wm-text" className={labelClass}>
-                    Watermark text (leave blank to use Supplier name)
+                    Watermark text (blank = Supplier name)
                   </label>
                   <input
                     id="wm-text"
@@ -474,10 +716,7 @@ export function DesignStudioPanel({
                       onChange={(e) =>
                         onDesignChange({
                           ...design,
-                          watermark: {
-                            ...design.watermark,
-                            style: e.target.value as WatermarkStyle,
-                          },
+                          watermark: { ...design.watermark, style: e.target.value as WatermarkStyle },
                         })
                       }
                     >
@@ -499,10 +738,7 @@ export function DesignStudioPanel({
                       onChange={(e) =>
                         onDesignChange({
                           ...design,
-                          watermark: {
-                            ...design.watermark,
-                            opacity: Number(e.target.value),
-                          },
+                          watermark: { ...design.watermark, opacity: Number(e.target.value) },
                         })
                       }
                       className="mt-2 w-full accent-ember-600"
@@ -513,7 +749,6 @@ export function DesignStudioPanel({
             )}
           </div>
 
-          {/* Theme customization */}
           <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3.5">
             <p className="text-xs font-bold uppercase tracking-wider text-ink-700">Theme & Branding</p>
             <div>
@@ -607,13 +842,12 @@ export function DesignStudioPanel({
             </div>
           </div>
 
-          {/* Drag-and-Drop Section Mixer */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-ink-700">
                 Drag & Drop Sections
               </p>
-              <span className="text-[11px] text-ink-400">Mix any template per block</span>
+              <span className="text-[11px] text-ink-400">Mix any of the 20 designs</span>
             </div>
             <ul className="space-y-2">
               {design.sections.map((sec, idx) => (
@@ -643,10 +877,7 @@ export function DesignStudioPanel({
                     !sec.visible && "opacity-55",
                   )}
                 >
-                  <span
-                    className="cursor-grab text-ink-400 active:cursor-grabbing"
-                    title="Drag to reorder"
-                  >
+                  <span className="cursor-grab text-ink-400 active:cursor-grabbing" title="Drag to reorder">
                     <Icon name="grip" size={16} />
                   </span>
                   <span className="min-w-[110px] flex-1 text-xs font-semibold text-ink-900">
@@ -654,7 +885,7 @@ export function DesignStudioPanel({
                   </span>
                   <select
                     aria-label={`${SECTION_LABELS[sec.id]} design style`}
-                    className={cx(selectClass, "h-8 w-36 py-0 text-xs")}
+                    className={cx(selectClass, "h-8 w-40 py-0 text-xs")}
                     value={sec.style}
                     onChange={(e) => {
                       updateSection(sec.id, { style: e.target.value as TemplateId });
@@ -737,7 +968,7 @@ export function DesignStudioPanel({
           </div>
 
           <p className="text-xs leading-relaxed text-ink-500">
-            Paste your own HTML &amp; inline CSS template below. Click any tag chip to insert it at your cursor — live preview and PDF export update instantly.
+            Paste your own HTML &amp; inline CSS template below. Click any placeholder chip to insert it at your cursor.
           </p>
 
           <div className="flex flex-wrap gap-1.5">
@@ -785,6 +1016,120 @@ export function DesignStudioPanel({
               Watermark
             </label>
           </div>
+        </div>
+      )}
+
+      {/* ---------------- TAB 4: MY SAVED DESIGNS ---------------- */}
+      {studioTab === "saved" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-ink-500">
+              Saved permanently in your database. Set one as <strong>Default</strong> to auto-load every time you open Create Invoice.
+            </p>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={exportJson} className={buttonClass("secondary", "sm")}>
+                Export JSON
+              </button>
+              <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer")}>
+                Import JSON
+                <input
+                  type="file"
+                  accept="application/json"
+                  className="sr-only"
+                  onChange={(e) => importJson(e.target.files?.[0])}
+                />
+              </label>
+            </div>
+          </div>
+
+          {savedTemplates.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-10 text-center">
+              <Icon name="bookmark" size={24} className="mx-auto text-ink-400" />
+              <p className="mt-2 text-sm font-semibold text-ink-800">No saved designs yet</p>
+              <p className="mt-1 text-xs text-ink-500">
+                Customize a template, mix sections, add a watermark, or paste HTML — then type a name above and click <strong>Save design</strong>.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2.5">
+              {savedTemplates.map((tpl) => {
+                const isSelected = tpl.id === activeSavedId;
+                const cfg = tpl.design_config as Partial<DesignConfig>;
+                return (
+                  <li
+                    key={tpl.id}
+                    className={cx(
+                      "rounded-lg border bg-white p-3 transition-all",
+                      isSelected ? "border-ember-500 ring-2 ring-ember-500/15" : "border-line",
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border border-black/10"
+                          style={{ background: cfg.accentColor || "#4a38f5" }}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-ink-900">{tpl.name}</p>
+                            {tpl.is_default && (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                Default
+                              </span>
+                            )}
+                            <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-500">
+                              {tpl.mode === "html" ? "HTML" : "Visual"}
+                            </span>
+                            {cfg.watermark?.enabled && (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                                WM
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectSaved(tpl)}
+                          className={buttonClass(isSelected ? "primary" : "secondary", "sm")}
+                        >
+                          {isSelected ? "Active" : "Load"}
+                        </button>
+                        {isSelected && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOverwrite(tpl.id)}
+                            className={buttonClass("secondary", "sm")}
+                          >
+                            Update
+                          </button>
+                        )}
+                        {!tpl.is_default && !tpl.id.startsWith("local-") && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSetDefault(tpl.id)}
+                            className={buttonClass("ghost", "sm")}
+                          >
+                            Set default
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(tpl.id)}
+                          aria-label={`Delete ${tpl.name}`}
+                          className="grid h-8 w-8 place-items-center rounded-md text-ink-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Icon name="trash" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </div>

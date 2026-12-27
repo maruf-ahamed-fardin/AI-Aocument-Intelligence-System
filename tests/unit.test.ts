@@ -91,8 +91,8 @@ describe("invoice design templates", () => {
     total: "2,200.00",
   };
 
-  it("renders all 12 distinct presets cleanly with invoice data", () => {
-    assert.equal(INVOICE_PRESETS.length, 12);
+  it("renders all 30 distinct presets cleanly with invoice data", () => {
+    assert.equal(INVOICE_PRESETS.length, 30);
     for (const preset of INVOICE_PRESETS) {
       const html = renderModularInvoiceHtml(sampleData, createPresetDesign(preset.id));
       assert.ok(html.includes("INV-2026-777"), `${preset.id} missing invoice number`);
@@ -123,13 +123,15 @@ describe("invoice design templates", () => {
   });
 
   it("exports template HTML, compiles custom placeholders, and escapes HTML injection", () => {
-    const tpl = exportDesignAsTemplateHtml(createPresetDesign("vercel"));
-    assert.ok(tpl.includes("{{invoice_number}}"));
-    assert.ok(tpl.includes("{{#line_items}}"));
-    const xssData: InvoiceRenderData = { ...sampleData, supplier_name: "<script>alert(1)</script>" };
-    const compiled = compileCustomHtml(tpl, xssData);
-    assert.ok(!compiled.includes("<script>"));
-    assert.ok(compiled.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
-    assert.ok(compiled.includes("Design System"));
+    for (const id of ["vercel", "sidebar", "bento", "receipt"] as const) {
+      const tpl = exportDesignAsTemplateHtml(createPresetDesign(id));
+      assert.ok(tpl.includes("{{invoice_number}}"), `${id} missing invoice_number token`);
+      assert.ok(tpl.includes("{{#line_items}}"), `${id} missing line_items loop`);
+      const xssData: InvoiceRenderData = { ...sampleData, supplier_name: "<script>alert(1)</script>" };
+      const compiled = compileCustomHtml(tpl, xssData);
+      assert.ok(!compiled.includes("<script>"));
+      assert.ok(compiled.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+      assert.ok(compiled.includes("Design System"));
+    }
   });
 });
