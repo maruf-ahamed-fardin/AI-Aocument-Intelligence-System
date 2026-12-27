@@ -91,8 +91,8 @@ describe("invoice design templates", () => {
     total: "2,200.00",
   };
 
-  it("renders all 30 distinct presets cleanly with invoice data", () => {
-    assert.equal(INVOICE_PRESETS.length, 30);
+  it("renders all 20 curated distinct presets cleanly with invoice data", () => {
+    assert.equal(INVOICE_PRESETS.length, 20);
     for (const preset of INVOICE_PRESETS) {
       const html = renderModularInvoiceHtml(sampleData, createPresetDesign(preset.id));
       assert.ok(html.includes("INV-2026-777"), `${preset.id} missing invoice number`);
