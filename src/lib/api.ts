@@ -174,6 +174,11 @@ export interface CreateInvoicePayload {
   notes?: string | null;
   line_items: CreateInvoiceLineIn[];
   save_to_documents?: boolean;
+  rendered_html?: string;
+  watermark_enabled?: boolean;
+  watermark_text?: string | null;
+  watermark_opacity?: number;
+  watermark_style?: "diagonal" | "stamp";
 }
 
 export interface InvoiceCorrection {

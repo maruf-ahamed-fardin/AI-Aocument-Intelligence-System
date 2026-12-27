@@ -4,13 +4,11 @@ import { PageHeader } from "@/components/ui";
 export default function CreateInvoicePage() {
   return (
     <div className="space-y-6">
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow="Builder"
-          title="Create invoice"
-          description="Draft a clean A4 invoice with live preview and exact decimal totals. Download the vector PDF or save it straight into DocDesk for search and cross-verification."
-        />
-      </div>
+      <PageHeader
+        eyebrow="Design Studio"
+        title="Create invoice"
+        description="Choose from 12 professional designs, drag & mix sections from any template, toggle company watermarks, or paste your own HTML/CSS. Export as a crisp vector A4 PDF or save straight to DocDesk."
+      />
       <InvoiceBuilder />
     </div>
   );

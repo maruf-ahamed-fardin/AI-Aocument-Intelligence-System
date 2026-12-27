@@ -4,10 +4,30 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { api, errorMessage, type CreateInvoicePayload, type UploadResult } from "@/lib/api";
 import { multiplyUnits, percentUnits, unitsToString } from "@/lib/decimal";
+import {
+  compileCustomHtml,
+  createPresetDesign,
+  exportDesignAsTemplateHtml,
+  getPresetMeta,
+  renderModularInvoiceHtml,
+  type DesignConfig,
+  type InvoiceRenderData,
+} from "@/lib/invoiceTemplates";
 import { cx, groupDigits } from "@/lib/format";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
-import { Alert, buttonClass, Card, ErrorBox, inputClass, labelClass, Segmented, selectClass } from "@/components/ui";
+import {
+  Alert,
+  buttonClass,
+  Card,
+  ErrorBox,
+  inputClass,
+  labelClass,
+  Segmented,
+  selectClass,
+  textareaClass,
+} from "@/components/ui";
+import { DesignStudioPanel } from "./DesignStudioPanel";
 import { InvoicePreview } from "./InvoicePreview";
 
 const CURRENCIES = ["USD", "EUR", "GBP", "BDT", "CAD", "AUD"];
@@ -62,11 +82,27 @@ function sampleState() {
   };
 }
 
+function printInvoiceHtml(html: string) {
+  const win = window.open("", "_blank", "width=900,height=1000");
+  if (!win) return;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 200);
+}
+
 export function InvoiceBuilder() {
   const { notify } = useToast();
   const [form, setForm] = useState(defaultState);
   const [lines, setLines] = useState<FormLine[]>(() => [emptyLine()]);
-  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [design, setDesign] = useState<DesignConfig>(() => createPresetDesign("stripe"));
+  const [mode, setMode] = useState<"visual" | "html">("visual");
+  const [customHtml, setCustomHtml] = useState<string>(() =>
+    exportDesignAsTemplateHtml(createPresetDesign("stripe")),
+  );
+  const [leftTab, setLeftTab] = useState<"studio" | "data">("studio");
+  const [mobileTab, setMobileTab] = useState<"design" | "data" | "preview">("design");
   const [busy, setBusy] = useState<"download" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedDoc, setSavedDoc] = useState<UploadResult | null>(null);
@@ -85,6 +121,42 @@ export function InvoiceBuilder() {
       total: unitsToString(totalUnits),
     };
   }, [lines, form.tax_rate]);
+
+  const renderData: InvoiceRenderData = useMemo(
+    () => ({
+      invoice_number: form.invoice_number,
+      invoice_date: form.invoice_date,
+      due_date: form.due_date,
+      currency: form.currency,
+      supplier_name: form.supplier_name,
+      supplier_details: form.supplier_details,
+      customer_name: form.customer_name,
+      customer_details: form.customer_details,
+      tax_rate: form.tax_rate,
+      notes: form.notes,
+      line_items: lines.map((l) => {
+        const amtUnits = multiplyUnits(l.quantity, l.unit_price);
+        const unitUnits = multiplyUnits("1", l.unit_price);
+        return {
+          description: l.description,
+          quantity: l.quantity,
+          unit_price: unitUnits !== null ? groupDigits(unitsToString(unitUnits)) : "0.00",
+          amount: amtUnits !== null ? groupDigits(unitsToString(amtUnits)) : "0.00",
+        };
+      }),
+      subtotal: groupDigits(totals.subtotal),
+      tax: groupDigits(totals.tax),
+      total: groupDigits(totals.total),
+    }),
+    [form, lines, totals],
+  );
+
+  const compiledHtml = useMemo(() => {
+    if (mode === "html" && customHtml.trim()) {
+      return compileCustomHtml(customHtml, renderData, design.watermark, design.logoDataUrl);
+    }
+    return renderModularInvoiceHtml(renderData, design);
+  }, [mode, customHtml, renderData, design]);
 
   function setField<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -110,7 +182,7 @@ export function InvoiceBuilder() {
     ]);
     setError(null);
     setSavedDoc(null);
-    notify("Sample invoice filled — ready to download or save.", "info");
+    notify("Sample invoice filled — switch templates or download PDF!", "info");
   }
 
   function resetAll() {
@@ -171,6 +243,11 @@ export function InvoiceBuilder() {
         quantity: l.quantity.trim(),
         unit_price: l.unit_price.trim(),
       })),
+      rendered_html: compiledHtml,
+      watermark_enabled: design.watermark.enabled,
+      watermark_text: design.watermark.text.trim() || null,
+      watermark_opacity: design.watermark.opacity,
+      watermark_style: design.watermark.style,
     };
   }
 
@@ -217,18 +294,32 @@ export function InvoiceBuilder() {
     }
   }
 
+  const activePreset = getPresetMeta(design.presetId);
+
   return (
     <div className="space-y-5">
-      {/* Top quick actions */}
-      <div className="print-hidden flex flex-wrap items-center justify-between gap-3">
+      {/* Top toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="xl:hidden">
-          <Segmented<"edit" | "preview">
+          <Segmented<"design" | "data" | "preview">
             label="Builder view"
             value={mobileTab}
             onChange={setMobileTab}
             options={[
-              { id: "edit", label: "Edit form" },
-              { id: "preview", label: "Live preview" },
+              { id: "design", label: "Design" },
+              { id: "data", label: "Data" },
+              { id: "preview", label: "Preview" },
+            ]}
+          />
+        </div>
+        <div className="hidden xl:block">
+          <Segmented<"studio" | "data">
+            label="Left panel"
+            value={leftTab}
+            onChange={setLeftTab}
+            options={[
+              { id: "studio", label: "Design studio" },
+              { id: "data", label: "Invoice data" },
             ]}
           />
         </div>
@@ -244,248 +335,285 @@ export function InvoiceBuilder() {
         </div>
       </div>
 
-      {error && <div className="print-hidden"><ErrorBox message={error} /></div>}
+      {error && <ErrorBox message={error} />}
 
       {savedDoc && savedDoc.document_id && (
-        <div className="print-hidden">
-          <Alert
-            tone="success"
-            title="Invoice saved to DocDesk"
-            action={
-              <Link href={`/documents/${savedDoc.document_id}`} className={buttonClass("primary", "sm")}>
-                Open document <Icon name="arrowRight" size={14} />
-              </Link>
-            }
-          >
-            {savedDoc.filename} has been generated and sent to your Documents pipeline for extraction, search, and cross-verification.
-          </Alert>
-        </div>
+        <Alert
+          tone="success"
+          title="Invoice saved to DocDesk"
+          action={
+            <Link href={`/documents/${savedDoc.document_id}`} className={buttonClass("primary", "sm")}>
+              Open document <Icon name="arrowRight" size={14} />
+            </Link>
+          }
+        >
+          {savedDoc.filename} has been generated with your selected design and queued for extraction, search, and cross-verification.
+        </Alert>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {/* Form column */}
-        <div className={cx("print-hidden space-y-5", mobileTab === "preview" && "hidden xl:block")}>
-          <Card title="Invoice details">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="cb-num" className={labelClass}>Invoice number</label>
-                <input
-                  id="cb-num"
-                  className={inputClass}
-                  maxLength={128}
-                  value={form.invoice_number}
-                  onChange={(e) => setField("invoice_number", e.target.value)}
-                  placeholder="INV-2026-001"
-                />
-              </div>
-              <div>
-                <label htmlFor="cb-cur" className={labelClass}>Currency</label>
-                <select
-                  id="cb-cur"
-                  className={selectClass}
-                  value={form.currency}
-                  onChange={(e) => setField("currency", e.target.value)}
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="cb-date" className={labelClass}>Issue date</label>
-                <input
-                  id="cb-date"
-                  type="date"
-                  className={inputClass}
-                  value={form.invoice_date}
-                  onChange={(e) => setField("invoice_date", e.target.value)}
-                />
-              </div>
-              <div>
-                <label htmlFor="cb-due" className={labelClass}>Due date</label>
-                <input
-                  id="cb-due"
-                  type="date"
-                  className={inputClass}
-                  value={form.due_date}
-                  onChange={(e) => setField("due_date", e.target.value)}
-                />
-              </div>
-            </div>
-          </Card>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]">
+        {/* Left Column: Design Studio OR Invoice Data */}
+        <div className="space-y-5">
+          <div className={cx(mobileTab !== "design" && "hidden", "xl:hidden")}>
+            <Card title="Design Studio" description={`Active: ${mode === "html" ? "Custom HTML" : activePreset.name}`}>
+              <DesignStudioPanel
+                design={design}
+                onDesignChange={setDesign}
+                mode={mode}
+                onModeChange={setMode}
+                customHtml={customHtml}
+                onCustomHtmlChange={setCustomHtml}
+                supplierName={form.supplier_name}
+              />
+            </Card>
+          </div>
 
-          <Card title="Parties">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="cb-sup" className={labelClass}>From (Supplier)</label>
-                  <input
-                    id="cb-sup"
-                    className={inputClass}
-                    maxLength={512}
-                    value={form.supplier_name}
-                    onChange={(e) => setField("supplier_name", e.target.value)}
-                    placeholder="Your company name"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cb-sup-d" className={labelClass}>Supplier details (optional)</label>
-                  <textarea
-                    id="cb-sup-d"
-                    rows={3}
-                    maxLength={500}
-                    className={cx(inputClass, "h-auto py-2 leading-relaxed")}
-                    value={form.supplier_details}
-                    onChange={(e) => setField("supplier_details", e.target.value)}
-                    placeholder={"Address\nEmail or phone"}
-                  />
-                </div>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer)</label>
-                  <input
-                    id="cb-cust"
-                    className={inputClass}
-                    maxLength={512}
-                    value={form.customer_name}
-                    onChange={(e) => setField("customer_name", e.target.value)}
-                    placeholder="Client company name"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cb-cust-d" className={labelClass}>Customer details (optional)</label>
-                  <textarea
-                    id="cb-cust-d"
-                    rows={3}
-                    maxLength={500}
-                    className={cx(inputClass, "h-auto py-2 leading-relaxed")}
-                    value={form.customer_details}
-                    onChange={(e) => setField("customer_details", e.target.value)}
-                    placeholder={"Address\nBilling email"}
-                  />
-                </div>
-              </div>
-            </div>
-          </Card>
+          <div className={cx("hidden", leftTab === "studio" && "xl:block")}>
+            <Card
+              title="Design Studio"
+              description={`Active: ${mode === "html" ? "Custom HTML template" : activePreset.name}${design.watermark.enabled ? " · Watermark ON" : ""}`}
+            >
+              <DesignStudioPanel
+                design={design}
+                onDesignChange={setDesign}
+                mode={mode}
+                onModeChange={setMode}
+                customHtml={customHtml}
+                onCustomHtmlChange={setCustomHtml}
+                supplierName={form.supplier_name}
+              />
+            </Card>
+          </div>
 
-          <Card
-            title="Line items"
-            actions={
-              <button
-                type="button"
-                className={buttonClass("secondary", "sm")}
-                onClick={() => setLines((prev) => [...prev, emptyLine()])}
-              >
-                <Icon name="plus" size={14} /> Add row
-              </button>
-            }
+          <div
+            className={cx(
+              "space-y-5",
+              mobileTab !== "data" && "hidden",
+              leftTab === "data" ? "xl:block" : "xl:hidden",
+            )}
           >
-            <div className="space-y-3">
-              {lines.map((l, idx) => {
-                const amt = multiplyUnits(l.quantity, l.unit_price);
-                return (
-                  <div
-                    key={l.key}
-                    className="grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_76px_112px_92px_34px] sm:items-end"
+            <Card title="Invoice details">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="cb-num" className={labelClass}>Invoice number</label>
+                  <input
+                    id="cb-num"
+                    className={inputClass}
+                    maxLength={128}
+                    value={form.invoice_number}
+                    onChange={(e) => setField("invoice_number", e.target.value)}
+                    placeholder="INV-2026-001"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cb-cur" className={labelClass}>Currency</label>
+                  <select
+                    id="cb-cur"
+                    className={selectClass}
+                    value={form.currency}
+                    onChange={(e) => setField("currency", e.target.value)}
                   >
-                    <div>
-                      <label htmlFor={`li-d-${l.key}`} className={labelClass}>
-                        Description {lines.length > 1 ? `#${idx + 1}` : ""}
-                      </label>
-                      <input
-                        id={`li-d-${l.key}`}
-                        className={cx(inputClass, "h-9")}
-                        maxLength={500}
-                        value={l.description}
-                        onChange={(e) => updateLine(l.key, "description", e.target.value)}
-                        placeholder="Service or product"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`li-q-${l.key}`} className={labelClass}>Qty</label>
-                      <input
-                        id={`li-q-${l.key}`}
-                        inputMode="decimal"
-                        className={cx(inputClass, "num h-9 text-right")}
-                        value={l.quantity}
-                        onChange={(e) => updateLine(l.key, "quantity", e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor={`li-p-${l.key}`} className={labelClass}>Unit price</label>
-                      <input
-                        id={`li-p-${l.key}`}
-                        inputMode="decimal"
-                        className={cx(inputClass, "num h-9 text-right")}
-                        value={l.unit_price}
-                        onChange={(e) => updateLine(l.key, "unit_price", e.target.value)}
-                      />
-                    </div>
-                    <div className="sm:text-right">
-                      <span className={labelClass}>Amount</span>
-                      <p className="num flex h-9 items-center text-sm font-semibold text-ink-900 sm:justify-end">
-                        {amt !== null ? groupDigits(unitsToString(amt)) : "0.00"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeLine(l.key)}
-                      disabled={lines.length <= 1}
-                      aria-label={`Remove line ${idx + 1}`}
-                      className="grid h-9 w-9 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                    >
-                      <Icon name="trash" size={16} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-end">
-              <div>
-                <label htmlFor="cb-tax" className={labelClass}>Tax rate (%)</label>
-                <input
-                  id="cb-tax"
-                  inputMode="decimal"
-                  className={cx(inputClass, "num h-9 text-right")}
-                  value={form.tax_rate}
-                  onChange={(e) => setField("tax_rate", e.target.value)}
-                />
+                    {CURRENCIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="cb-date" className={labelClass}>Issue date</label>
+                  <input
+                    id="cb-date"
+                    type="date"
+                    className={inputClass}
+                    value={form.invoice_date}
+                    onChange={(e) => setField("invoice_date", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cb-due" className={labelClass}>Due date</label>
+                  <input
+                    id="cb-due"
+                    type="date"
+                    className={inputClass}
+                    value={form.due_date}
+                    onChange={(e) => setField("due_date", e.target.value)}
+                  />
+                </div>
               </div>
-              <dl className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
-                <div>
-                  <dt className="text-xs text-ink-400">Subtotal</dt>
-                  <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.subtotal)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-400">Tax</dt>
-                  <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.tax)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-400">Total</dt>
-                  <dd className="num font-display text-lg font-bold text-ember-600">{form.currency} {groupDigits(totals.total)}</dd>
-                </div>
-              </dl>
-            </div>
-          </Card>
+            </Card>
 
-          <Card title="Notes & payment terms">
-            <label htmlFor="cb-notes" className="sr-only">Notes</label>
-            <textarea
-              id="cb-notes"
-              rows={3}
-              maxLength={1000}
-              className={cx(inputClass, "h-auto py-2 leading-relaxed")}
-              value={form.notes}
-              onChange={(e) => setField("notes", e.target.value)}
-              placeholder="Bank details, payment terms, or thank-you message"
-            />
-          </Card>
+            <Card title="Parties">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="cb-sup" className={labelClass}>From (Supplier)</label>
+                    <input
+                      id="cb-sup"
+                      className={inputClass}
+                      maxLength={512}
+                      value={form.supplier_name}
+                      onChange={(e) => setField("supplier_name", e.target.value)}
+                      placeholder="Your company name"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cb-sup-d" className={labelClass}>Supplier details (optional)</label>
+                    <textarea
+                      id="cb-sup-d"
+                      rows={3}
+                      maxLength={500}
+                      className={textareaClass}
+                      value={form.supplier_details}
+                      onChange={(e) => setField("supplier_details", e.target.value)}
+                      placeholder={"Address\nEmail or phone"}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer)</label>
+                    <input
+                      id="cb-cust"
+                      className={inputClass}
+                      maxLength={512}
+                      value={form.customer_name}
+                      onChange={(e) => setField("customer_name", e.target.value)}
+                      placeholder="Client company name"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cb-cust-d" className={labelClass}>Customer details (optional)</label>
+                    <textarea
+                      id="cb-cust-d"
+                      rows={3}
+                      maxLength={500}
+                      className={textareaClass}
+                      value={form.customer_details}
+                      onChange={(e) => setField("customer_details", e.target.value)}
+                      placeholder={"Address\nBilling email"}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            <Card
+              title="Line items"
+              actions={
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => setLines((prev) => [...prev, emptyLine()])}
+                >
+                  <Icon name="plus" size={14} /> Add row
+                </button>
+              }
+            >
+              <div className="space-y-3">
+                {lines.map((l, idx) => {
+                  const amt = multiplyUnits(l.quantity, l.unit_price);
+                  return (
+                    <div
+                      key={l.key}
+                      className="grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_76px_112px_92px_34px] sm:items-end"
+                    >
+                      <div>
+                        <label htmlFor={`li-d-${l.key}`} className={labelClass}>
+                          Description {lines.length > 1 ? `#${idx + 1}` : ""}
+                        </label>
+                        <input
+                          id={`li-d-${l.key}`}
+                          className={cx(inputClass, "h-9")}
+                          maxLength={500}
+                          value={l.description}
+                          onChange={(e) => updateLine(l.key, "description", e.target.value)}
+                          placeholder="Service or product"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`li-q-${l.key}`} className={labelClass}>Qty</label>
+                        <input
+                          id={`li-q-${l.key}`}
+                          inputMode="decimal"
+                          className={cx(inputClass, "num h-9 text-right")}
+                          value={l.quantity}
+                          onChange={(e) => updateLine(l.key, "quantity", e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`li-p-${l.key}`} className={labelClass}>Unit price</label>
+                        <input
+                          id={`li-p-${l.key}`}
+                          inputMode="decimal"
+                          className={cx(inputClass, "num h-9 text-right")}
+                          value={l.unit_price}
+                          onChange={(e) => updateLine(l.key, "unit_price", e.target.value)}
+                        />
+                      </div>
+                      <div className="sm:text-right">
+                        <span className={labelClass}>Amount</span>
+                        <p className="num flex h-9 items-center text-sm font-semibold text-ink-900 sm:justify-end">
+                          {amt !== null ? groupDigits(unitsToString(amt)) : "0.00"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeLine(l.key)}
+                        disabled={lines.length <= 1}
+                        aria-label={`Remove line ${idx + 1}`}
+                        className="grid h-9 w-9 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                      >
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-end">
+                <div>
+                  <label htmlFor="cb-tax" className={labelClass}>Tax rate (%)</label>
+                  <input
+                    id="cb-tax"
+                    inputMode="decimal"
+                    className={cx(inputClass, "num h-9 text-right")}
+                    value={form.tax_rate}
+                    onChange={(e) => setField("tax_rate", e.target.value)}
+                  />
+                </div>
+                <dl className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
+                  <div>
+                    <dt className="text-xs text-ink-400">Subtotal</dt>
+                    <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.subtotal)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-400">Tax</dt>
+                    <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.tax)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-400">Total</dt>
+                    <dd className="num font-display text-lg font-bold text-ember-600">{form.currency} {groupDigits(totals.total)}</dd>
+                  </div>
+                </dl>
+              </div>
+            </Card>
+
+            <Card title="Notes & payment terms">
+              <label htmlFor="cb-notes" className="sr-only">Notes</label>
+              <textarea
+                id="cb-notes"
+                rows={4}
+                maxLength={1000}
+                className={textareaClass}
+                value={form.notes}
+                onChange={(e) => setField("notes", e.target.value)}
+                placeholder="Bank details, payment terms, or thank-you message"
+              />
+            </Card>
+          </div>
 
           {/* Sticky action bar */}
           <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-white/95 p-3 shadow-[var(--shadow-raised)] backdrop-blur lg:bottom-4">
-            <button type="button" onClick={() => window.print()} className={buttonClass("ghost")}>
+            <button type="button" onClick={() => printInvoiceHtml(compiledHtml)} className={buttonClass("ghost")}>
               <Icon name="printer" size={16} />
               Print
             </button>
@@ -500,20 +628,19 @@ export function InvoiceBuilder() {
           </div>
         </div>
 
-        {/* Live A4 preview column */}
-        <div className={cx("xl:sticky xl:top-6", mobileTab === "edit" && "hidden xl:block")}>
-          <p className="print-hidden mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">
-            Live A4 preview
-          </p>
-          <InvoicePreview
-            data={{
-              ...form,
-              line_items: lines,
-              subtotal: totals.subtotal,
-              tax: totals.tax,
-              total: totals.total,
-            }}
-          />
+        {/* Right Column: Live A4 Preview */}
+        <div className={cx("xl:sticky xl:top-6", mobileTab !== "preview" && "hidden xl:block")}>
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold uppercase tracking-[0.12em] text-ink-400">
+              Live A4 preview · {mode === "html" ? "Custom HTML" : activePreset.name}
+            </span>
+            {design.watermark.enabled && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                Watermark: {design.watermark.text.trim() || form.supplier_name.trim() || "COMPANY"}
+              </span>
+            )}
+          </div>
+          <InvoicePreview html={compiledHtml} />
         </div>
       </div>
     </div>

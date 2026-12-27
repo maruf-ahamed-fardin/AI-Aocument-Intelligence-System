@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-full bg-paper text-ink-900 antialiased">
+      <body className="min-h-full bg-paper text-ink-900 antialiased" suppressHydrationWarning>
         <ToastProvider>
           <a href="#main" className="skip-link">Skip to content</a>
           <div className="lg:flex lg:min-h-screen">

@@ -251,6 +251,9 @@ export function buttonClass(variant: ButtonVariant = "secondary", size: "sm" | "
 export const inputClass =
   "block h-11 w-full rounded-lg border border-line-strong bg-white px-3 text-base text-ink-900 sm:h-10 sm:text-sm shadow-[inset_0_1px_1px_rgb(28_28_28/0.04)] transition-colors placeholder:text-ink-300 hover:border-ink-300 focus:border-ember-500 focus:outline-none focus:ring-4 focus:ring-ember-500/15 disabled:bg-ink-50 aria-[invalid=true]:border-red-400 aria-[invalid=true]:ring-4 aria-[invalid=true]:ring-red-500/10";
 
+export const textareaClass =
+  "block min-h-[88px] w-full resize-y rounded-lg border border-line-strong bg-white px-3 py-2 text-base leading-relaxed text-ink-900 sm:text-sm shadow-[inset_0_1px_1px_rgb(28_28_28/0.04)] transition-colors placeholder:text-ink-300 hover:border-ink-300 focus:border-ember-500 focus:outline-none focus:ring-4 focus:ring-ember-500/15 disabled:bg-ink-50 aria-[invalid=true]:border-red-400 aria-[invalid=true]:ring-4 aria-[invalid=true]:ring-red-500/10";
+
 export const selectClass = cx(inputClass, "select-chevron cursor-pointer");
 
 export const labelClass = "mb-1.5 block text-xs font-semibold text-ink-600";

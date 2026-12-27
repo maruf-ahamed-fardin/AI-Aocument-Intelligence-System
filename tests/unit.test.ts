@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { absUnits, multiplyUnits, percentUnits, sumUnits, toUnits, TOLERANCE_UNITS, unitsToString } from "../src/lib/decimal.ts";
+import {
+  compileCustomHtml,
+  createPresetDesign,
+  exportDesignAsTemplateHtml,
+  INVOICE_PRESETS,
+  renderModularInvoiceHtml,
+  type InvoiceRenderData,
+} from "../src/lib/invoiceTemplates.ts";
 import { fieldLabel, formatBytes, groupDigits, pageRange, plural } from "../src/lib/format.ts";
 import { checkFiles } from "../src/lib/upload.ts";
 
@@ -60,5 +68,68 @@ describe("upload validation", () => {
     const limitRes = checkFiles(many);
     assert.equal(limitRes.accepted.length, 50);
     assert.equal(limitRes.rejected.length, 2);
+  });
+});
+
+describe("invoice design templates", () => {
+  const sampleData: InvoiceRenderData = {
+    invoice_number: "INV-2026-777",
+    invoice_date: "2026-12-27",
+    due_date: "2027-01-10",
+    currency: "USD",
+    supplier_name: "Northstar Studio",
+    supplier_details: "San Francisco, CA",
+    customer_name: "Acme Corp",
+    customer_details: "New York, NY",
+    tax_rate: "10",
+    notes: "Net 14 days",
+    line_items: [
+      { description: "Design System", quantity: "2", unit_price: "1,000.00", amount: "2,000.00" },
+    ],
+    subtotal: "2,000.00",
+    tax: "200.00",
+    total: "2,200.00",
+  };
+
+  it("renders all 12 distinct presets cleanly with invoice data", () => {
+    assert.equal(INVOICE_PRESETS.length, 12);
+    for (const preset of INVOICE_PRESETS) {
+      const html = renderModularInvoiceHtml(sampleData, createPresetDesign(preset.id));
+      assert.ok(html.includes("INV-2026-777"), `${preset.id} missing invoice number`);
+      assert.ok(html.includes("Northstar Studio"), `${preset.id} missing supplier`);
+      assert.ok(html.includes("2,200.00"), `${preset.id} missing total`);
+    }
+  });
+
+  it("supports mixed section styles, drag reordering, and watermark toggle", () => {
+    const design = createPresetDesign("stripe");
+    design.sections = [
+      { id: "notes", style: "swiss", visible: true },
+      { id: "header", style: "linear", visible: true },
+      { id: "items", style: "github", visible: true },
+      { id: "totals", style: "shopify", visible: true },
+      { id: "parties", style: "apple", visible: false },
+    ];
+    design.watermark = { enabled: true, text: "CONFIDENTIAL", opacity: 0.1, style: "diagonal" };
+    const withWm = renderModularInvoiceHtml(sampleData, design);
+    assert.ok(withWm.includes("wm-overlay"));
+    assert.ok(withWm.includes("CONFIDENTIAL"));
+    assert.ok(withWm.indexOf("Authorized Signature") < withWm.indexOf("INV-2026-777"));
+    assert.ok(!withWm.includes("Prepared for"));
+
+    design.watermark.enabled = false;
+    const noWm = renderModularInvoiceHtml(sampleData, design);
+    assert.ok(!noWm.includes("wm-overlay"));
+  });
+
+  it("exports template HTML, compiles custom placeholders, and escapes HTML injection", () => {
+    const tpl = exportDesignAsTemplateHtml(createPresetDesign("vercel"));
+    assert.ok(tpl.includes("{{invoice_number}}"));
+    assert.ok(tpl.includes("{{#line_items}}"));
+    const xssData: InvoiceRenderData = { ...sampleData, supplier_name: "<script>alert(1)</script>" };
+    const compiled = compileCustomHtml(tpl, xssData);
+    assert.ok(!compiled.includes("<script>"));
+    assert.ok(compiled.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(compiled.includes("Design System"));
   });
 });
