@@ -9,7 +9,7 @@ function Metric({ label, value, foot, tone, live }: {
   live?: boolean;
 }) {
   return (
-    <div className="min-w-0 px-5 py-4">
+    <div className="min-w-0 bg-white px-5 py-4">
       <dt className="flex items-center gap-1.5 text-xs font-medium text-ink-500">
         {live && <span aria-hidden className="live-dot h-1.5 w-1.5 rounded-full bg-ember-500" />}
         {label}
@@ -38,7 +38,7 @@ export function StatsCards({ stats }: { stats: StatsOut | undefined }) {
       .join(" · ")
     : undefined;
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-card)] border border-line bg-line shadow-[var(--shadow-card)] sm:grid-cols-3 2xl:grid-cols-6 [&>div]:bg-white">
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-card)] border border-line bg-line shadow-[var(--shadow-card)] sm:grid-cols-3 2xl:grid-cols-6">
       <Metric label="Documents" value={s?.documents ?? "—"} foot={types || "No uploads yet"} />
       <Metric label="Invoices found" value={s?.invoices ?? "—"} foot="across all documents" />
       <Metric

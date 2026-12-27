@@ -236,6 +236,28 @@ html.dark .bg-white {
 html.dark .bg-white\/95 {
   background-color: rgb(24 25 29 / 0.95);
 }
+html.dark .bg-white\/70 {
+  background-color: rgb(24 25 29 / 0.7);
+}
+html.dark .hover\:bg-white:hover {
+  background-color: var(--color-surface);
+}
+html.dark .ring-white {
+  --tw-ring-color: var(--color-surface);
+}
+html.dark .bg-ink-900.text-white,
+html.dark .bg-ink-800.text-white,
+html.dark .skip-link {
+  color: #111111;
+}
+html.dark .bg-ink-900.text-white:hover,
+html.dark .bg-ink-800.text-white:hover {
+  background-color: #ffffff;
+  color: #111111;
+}
+html.dark .select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239ca0ad' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+}
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/60 {
   background-color: rgb(120 53 15 / 0.25);

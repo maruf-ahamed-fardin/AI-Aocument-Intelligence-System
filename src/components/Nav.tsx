@@ -32,7 +32,7 @@ function isActive(href: string, pathname: string | null): boolean {
 
 /** Counts shown next to the navigation; refreshed quietly in the background. */
 function useNavStats() {
-  const { data } = useApi<StatsOut>("nav-stats", api.stats, 15000);
+  const { data } = useApi<StatsOut>("stats", api.stats, 15000);
   return {
     review: data?.invoices_needing_review ?? 0,
     busy: (data?.by_status.queued ?? 0) + (data?.by_status.processing ?? 0),

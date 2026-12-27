@@ -17,12 +17,45 @@ export interface ApiState<T> {
   setData: (data: T) => void;
 }
 
+// Module-level SWR cache and in-flight request deduplication.
+const responseCache = new Map<string, { data: unknown; ts: number }>();
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+function fetchDeduped<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const existing = inFlightRequests.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = fetcher()
+    .then((data) => {
+      responseCache.set(key, { data, ts: Date.now() });
+      return data;
+    })
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+  inFlightRequests.set(key, promise);
+  return promise;
+}
+
 /**
- * Fetches data for `key` (null = don't fetch). Refetches when `key` changes or `reload()` is called,
- * and every `pollMs` milliseconds while `pollMs` is a number. Data from a previous key is not shown.
+ * Fetches data for `key` (null = don't fetch) with instant SWR caching and request deduplication.
+ * Refetches when `key` changes or `reload()` is called, and every `pollMs` ms while polling is on.
  */
-export function useApi<T>(key: string | null, fetcher: () => Promise<T>, pollMs: number | false = false): ApiState<T> {
-  const [state, setState] = useState<State<T>>({ key: null });
+export function useApi<T>(
+  key: string | null,
+  fetcher: () => Promise<T>,
+  pollMs: number | false = false,
+  initialData?: T,
+): ApiState<T> {
+  const [state, setState] = useState<State<T>>(() => {
+    if (key !== null && initialData !== undefined) {
+      responseCache.set(key, { data: initialData, ts: Date.now() });
+      return { key, data: initialData };
+    }
+    if (key !== null && responseCache.has(key)) {
+      return { key, data: responseCache.get(key)?.data as T };
+    }
+    return { key: null };
+  });
   const [tick, setTick] = useState(0);
   const fetcherRef = useRef(fetcher);
 
@@ -30,16 +63,23 @@ export function useApi<T>(key: string | null, fetcher: () => Promise<T>, pollMs:
     fetcherRef.current = fetcher;
   });
 
-  // Initial load / reload when the key changes.
+  // Initial load / background revalidation when the key or tick changes.
   useEffect(() => {
     if (key === null) return;
     let cancelled = false;
-    fetcherRef.current().then(
+    fetchDeduped(key, () => fetcherRef.current()).then(
       (data) => {
         if (!cancelled) setState({ key, data });
       },
       (e: unknown) => {
-        if (!cancelled) setState((s) => ({ key, data: s.key === key ? s.data : undefined, error: errorMessage(e) }));
+        if (!cancelled) {
+          const cached = responseCache.get(key)?.data as T | undefined;
+          setState((s) => ({
+            key,
+            data: s.key === key && s.data !== undefined ? s.data : cached,
+            error: errorMessage(e),
+          }));
+        }
       },
     );
     return () => {
@@ -51,20 +91,22 @@ export function useApi<T>(key: string | null, fetcher: () => Promise<T>, pollMs:
   useEffect(() => {
     if (key === null || !pollMs) return;
     let cancelled = false;
-    let inFlight = false;
+    let busy = false;
     const id = setInterval(() => {
-      if (inFlight) return;
-      inFlight = true;
-      fetcherRef.current().then(
-        (data) => {
-          if (!cancelled) setState({ key, data });
-        },
-        (e: unknown) => {
-          if (!cancelled) setState((s) => ({ ...s, key, error: errorMessage(e) }));
-        },
-      ).finally(() => {
-        inFlight = false;
-      });
+      if (busy) return;
+      busy = true;
+      fetchDeduped(key, () => fetcherRef.current())
+        .then(
+          (data) => {
+            if (!cancelled) setState({ key, data });
+          },
+          (e: unknown) => {
+            if (!cancelled) setState((s) => ({ ...s, key, error: errorMessage(e) }));
+          },
+        )
+        .finally(() => {
+          busy = false;
+        });
     }, pollMs);
     return () => {
       cancelled = true;
@@ -73,13 +115,22 @@ export function useApi<T>(key: string | null, fetcher: () => Promise<T>, pollMs:
   }, [key, pollMs]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  const setData = useCallback((data: T) => setState((s) => ({ ...s, data, error: undefined })), []);
+  const setData = useCallback(
+    (data: T) => {
+      if (key !== null) responseCache.set(key, { data, ts: Date.now() });
+      setState((s) => ({ ...s, key: key ?? s.key, data, error: undefined }));
+    },
+    [key],
+  );
 
+  const cachedForKey = key !== null ? (responseCache.get(key)?.data as T | undefined) : undefined;
   const current = state.key === key ? state : undefined;
+  const data = current?.data ?? cachedForKey ?? (tick === 0 ? initialData : undefined);
+  const error = current?.error;
   return {
-    data: current?.data,
-    error: current?.error,
-    loading: key !== null && !current?.data && !current?.error,
+    data,
+    error,
+    loading: key !== null && data === undefined && !error,
     reload,
     setData,
   };
