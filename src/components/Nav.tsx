@@ -21,6 +21,7 @@ const LINKS: NavLink[] = [
   { href: "/", label: "Documents", short: "Documents", icon: "inbox" },
   { href: "/search", label: "Search", short: "Search", icon: "search" },
   { href: "/cross-verify", label: "Cross-verify", short: "Compare", icon: "compare" },
+  { href: "/create", label: "Create invoice", short: "Create", icon: "filePlus" },
 ];
 
 function isActive(href: string, pathname: string | null): boolean {

@@ -40,3 +40,30 @@ export function absUnits(units: bigint): bigint {
 
 /** 0.02 in units: the same tolerance the backend validator uses. */
 export const TOLERANCE_UNITS = BigInt(200);
+
+function divRoundHalfUp(numerator: bigint, denominator: bigint): bigint {
+  const neg = (numerator < ZERO) !== (denominator < ZERO);
+  const absNum = numerator < ZERO ? -numerator : numerator;
+  const absDen = denominator < ZERO ? -denominator : denominator;
+  const quotient = absNum / absDen;
+  const rem = absNum % absDen;
+  const rounded = rem * BigInt(2) >= absDen ? quotient + BigInt(1) : quotient;
+  return neg ? -rounded : rounded;
+}
+
+/** Exact qty * unitPrice scaled to 4 decimal units, rounded to nearest cent (2 decimal places). */
+export function multiplyUnits(qtyStr: string, priceStr: string): bigint | null {
+  const q = toUnits(qtyStr);
+  const p = toUnits(priceStr);
+  if (q === null || p === null) return null;
+  const cents = divRoundHalfUp(q * p, FACTOR * BigInt(100));
+  return cents * BigInt(100);
+}
+
+/** Exact subtotal * (rate / 100), rounded to nearest cent (2 decimal places). */
+export function percentUnits(subtotalUnits: bigint, rateStr: string): bigint {
+  const r = toUnits(rateStr);
+  if (r === null || r <= ZERO) return ZERO;
+  const cents = divRoundHalfUp(subtotalUnits * r, FACTOR * BigInt(10000));
+  return cents * BigInt(100);
+}

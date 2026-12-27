@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { absUnits, sumUnits, toUnits, unitsToString } from "../src/lib/decimal.ts";
+import { absUnits, multiplyUnits, percentUnits, sumUnits, toUnits, TOLERANCE_UNITS, unitsToString } from "../src/lib/decimal.ts";
 import { fieldLabel, formatBytes, groupDigits, pageRange, plural } from "../src/lib/format.ts";
 import { checkFiles } from "../src/lib/upload.ts";
 
@@ -15,6 +15,15 @@ describe("decimal exact arithmetic", () => {
     assert.equal(unitsToString(BigInt(-123456)), "-12.3456");
     assert.equal(toUnits("not-a-number"), null);
     assert.equal(sumUnits(["10.00", null]), null);
+  });
+
+  it("multiplies quantities and computes tax percentages accurately", () => {
+    assert.equal(multiplyUnits("2", "1500.00"), BigInt(30000000));
+    assert.equal(unitsToString(multiplyUnits("1.5", "400.00")!), "600.00");
+    assert.equal(unitsToString(multiplyUnits("3", "10.10")!), "30.30");
+    assert.equal(unitsToString(percentUnits(BigInt(500000), "7.5")), "3.75");
+    assert.equal(unitsToString(percentUnits(BigInt(36000000), "10")), "360.00");
+    assert.equal(TOLERANCE_UNITS, BigInt(200));
   });
 });
 

@@ -40,6 +40,8 @@ const PATHS = {
   rotateCw: ["M20 12a8 8 0 1 1-2.3-5.6", "M20 4.5v5h-5"],
   arrowUpDown: ["M7 4.5v15M3.5 8L7 4.5 10.5 8", "M17 19.5v-15M13.5 16L17 19.5 20.5 16"],
   chevronUp: ["M6 14.5l6-6 6 6"],
+  filePlus: ["M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5z", "M13.5 3.5v5h5", "M12 11.5v5M9.5 14h5"],
+  printer: ["M7 8.5V4h10v4.5", "M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15A1.5 1.5 0 0 1 21 10.5v5a1.5 1.5 0 0 1-1.5 1.5H18", "M7 13.5h10v6.5H7z"],
 } as const;
 
 export type IconName = keyof typeof PATHS;

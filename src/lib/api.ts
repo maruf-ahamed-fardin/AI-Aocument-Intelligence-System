@@ -155,6 +155,27 @@ export interface LineItemIn {
   amount: string | null;
 }
 
+export interface CreateInvoiceLineIn {
+  description: string;
+  quantity: string;
+  unit_price: string;
+}
+
+export interface CreateInvoicePayload {
+  invoice_number: string;
+  invoice_date: string;
+  due_date?: string | null;
+  currency: string;
+  supplier_name: string;
+  supplier_details?: string | null;
+  customer_name: string;
+  customer_details?: string | null;
+  tax_rate: string;
+  notes?: string | null;
+  line_items: CreateInvoiceLineIn[];
+  save_to_documents?: boolean;
+}
+
 export interface InvoiceCorrection {
   reviewer?: string | null;
   fields?: Partial<Record<EditableField, string | null>>;
@@ -459,6 +480,26 @@ export const api = {
 
   correctInvoice: (id: string, body: InvoiceCorrection) =>
     request<InvoiceOut>("PATCH", `/api/invoices/${encodeURIComponent(id)}`, { json: body }),
+
+  async generateInvoicePdf(payload: CreateInvoicePayload): Promise<Blob> {
+    let res: Response;
+    try {
+      res = await fetch(buildUrl("/api/invoices/generate"), {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json", Accept: "application/pdf" }),
+        body: JSON.stringify({ ...payload, save_to_documents: false }),
+      });
+    } catch {
+      throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`);
+    }
+    if (!res.ok) throw await parseError(res);
+    return res.blob();
+  },
+
+  createAndSaveInvoice: (payload: CreateInvoicePayload) =>
+    request<UploadResult>("POST", "/api/invoices/generate", {
+      json: { ...payload, save_to_documents: true },
+    }),
 
   search: (params: SearchParams) => request<SearchResponse>("GET", "/api/search", { query: { ...params } }),
 
