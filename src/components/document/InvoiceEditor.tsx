@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   EDITABLE_FIELDS,
@@ -14,6 +14,7 @@ import {
 import { absUnits, sumUnits, toUnits, TOLERANCE_UNITS, unitsToString } from "@/lib/decimal";
 import { cx, fieldLabel, formatDateTime, groupDigits, pageRange } from "@/lib/format";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import { Alert, Badge, buttonClass, Chip, ErrorBox, inputClass } from "@/components/ui";
 
 type FormValues = Record<EditableField, string>;
@@ -201,12 +202,25 @@ function LineTotals({ rows, subtotal, total, currency }: { rows: Row[]; subtotal
   );
 }
 
-export function InvoiceEditor({ invoice, onSaved }: { invoice: InvoiceOut; onSaved: (inv: InvoiceOut) => void }) {
+export function InvoiceEditor({
+  invoice,
+  onSaved,
+  onDirtyChange,
+  hasNextReview,
+  onSavedAndNext,
+}: {
+  invoice: InvoiceOut;
+  onSaved: (inv: InvoiceOut) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  hasNextReview?: boolean;
+  onSavedAndNext?: (inv: InvoiceOut) => void;
+}) {
+  const { notify } = useToast();
   const [inv, setInv] = useState(invoice);
   const [values, setValues] = useState<FormValues>(() => valuesFrom(invoice));
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(invoice));
   const [reviewer, setReviewer] = useState("");
-  const [busy, setBusy] = useState<"save" | "approve" | null>(null);
+  const [busy, setBusy] = useState<"save" | "approve" | "next" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -217,12 +231,26 @@ export function InvoiceEditor({ invoice, onSaved }: { invoice: InvoiceOut; onSav
     JSON.stringify(inv.line_items.map((li) => ({ description: li.description, quantity: li.quantity, unit_price: li.unit_price, amount: li.amount })));
   const dirty = changedFields.length > 0 || linesChanged;
 
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   const issuesFor = (field: string) => inv.issues.filter((i) => i.field === field);
   const lineIssues = inv.issues.filter((i) => i.field?.startsWith("line_items"));
   const rowHasIssue = (position: number) => lineIssues.some((i) => i.field === `line_items[${position}]`);
 
-  async function submit(approve: boolean) {
-    setBusy(approve ? "approve" : "save");
+  async function submit(approve: boolean, goNext = false) {
+    setBusy(goNext ? "next" : approve ? "approve" : "save");
     setError(null);
     setNotice(null);
     const body: InvoiceCorrection = { reviewer: toNullable(reviewer) };
@@ -234,10 +262,18 @@ export function InvoiceEditor({ invoice, onSaved }: { invoice: InvoiceOut; onSav
       setInv(updated);
       setValues(valuesFrom(updated));
       setRows(rowsFrom(updated));
-      setNotice(approve ? "Invoice approved." : dirty ? "Saved. Every check was run again." : "Checked again — nothing changed.");
-      onSaved(updated);
+      const msg = approve ? "Invoice approved." : dirty ? "Saved. Every check was run again." : "Checked again — nothing changed.";
+      setNotice(msg);
+      notify(msg, "success");
+      if (goNext && onSavedAndNext) {
+        onSavedAndNext(updated);
+      } else {
+        onSaved(updated);
+      }
     } catch (e) {
-      setError(errorMessage(e));
+      const msg = errorMessage(e);
+      setError(msg);
+      notify(msg, "error");
     } finally {
       setBusy(null);
     }
@@ -257,7 +293,15 @@ export function InvoiceEditor({ invoice, onSaved }: { invoice: InvoiceOut; onSav
   const location = pageRange(inv.page_start, inv.page_end, inv.sheet_name);
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && busy === null && !(inv.status === "approved" && !dirty)) {
+          e.preventDefault();
+          void submit(true, Boolean(hasNextReview));
+        }
+      }}
+    >
       {/* Summary */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge value={inv.status} />
@@ -429,11 +473,23 @@ export function InvoiceEditor({ invoice, onSaved }: { invoice: InvoiceOut; onSav
               className={buttonClass("success")}
               disabled={busy !== null || (inv.status === "approved" && !dirty)}
               onClick={() => void submit(true)}
-              title={dirty ? "Saves your edits and approves the invoice" : "Accept the invoice as it is"}
+              title={dirty ? "Saves your edits and approves the invoice (Ctrl/Cmd + Enter)" : "Accept the invoice as it is (Ctrl/Cmd + Enter)"}
             >
               <Icon name="check" size={16} />
               {busy === "approve" ? "Approving…" : dirty ? "Save & approve" : inv.status === "approved" ? "Approved" : "Approve"}
             </button>
+            {hasNextReview && (
+              <button
+                type="button"
+                className={buttonClass("accent")}
+                disabled={busy !== null}
+                onClick={() => void submit(true, true)}
+                title="Approve this invoice and jump to the next one needing review"
+              >
+                {busy === "next" ? "Moving…" : "Approve & next"}
+                <Icon name="arrowRight" size={15} />
+              </button>
+            )}
           </div>
         </div>
         {dirty && (

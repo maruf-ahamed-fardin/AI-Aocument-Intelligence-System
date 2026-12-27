@@ -6,6 +6,7 @@ import { api, errorMessage, isActiveStatus, type InvoiceOut } from "@/lib/api";
 import { cx, formatBytes, formatDateTime, formatMs, pageRange, plural } from "@/lib/format";
 import { useApi, useInterval } from "@/lib/useApi";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import { Alert, Badge, buttonClass, Card, EmptyState, ErrorBox, FileTypeIcon, Loading, Money, ProgressBar } from "@/components/ui";
 import { EventsTimeline } from "./EventsTimeline";
 import { DownloadButton, FileViewer } from "./FileViewer";
@@ -74,7 +75,9 @@ export function DocumentView({ id }: { id: string }) {
   const results = useApi(phase && !active ? `results:${id}:${phase}` : null, () => api.getResults(id));
   const pages = useApi(phase && !active ? `pages:${id}:${phase}` : null, () => api.getPages(id));
 
+  const { notify } = useToast();
   const [selected, setSelected] = useState<string | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [savedInvoices, setSavedInvoices] = useState<Record<string, InvoiceOut>>({});
   const [reprocessing, setReprocessing] = useState(false);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
@@ -85,10 +88,14 @@ export function DocumentView({ id }: { id: string }) {
     try {
       await api.reprocess(id);
       setSavedInvoices({});
+      setEditorDirty(false);
       setGeneration((g) => g + 1);
       doc.reload();
+      notify("Document sent back to the queue for reprocessing.", "success");
     } catch (e) {
-      setReprocessError(errorMessage(e));
+      const msg = errorMessage(e);
+      setReprocessError(msg);
+      notify(msg, "error");
     } finally {
       setReprocessing(false);
     }
@@ -114,8 +121,20 @@ export function DocumentView({ id }: { id: string }) {
   const d = doc.data;
   const invoices = (results.data?.invoices ?? []).map((inv) => savedInvoices[inv.id] ?? inv);
   const current = invoices.find((i) => i.id === selected) ?? invoices[0];
+  const nextReview = current
+    ? invoices.find((i) => i.id !== current.id && i.status === "needs_review")
+    : undefined;
   const unit = ["xlsx", "xls", "csv"].includes(d.file_type) ? "sheet" : "page";
   const reviewCount = invoices.filter((i) => i.status === "needs_review").length;
+
+  function pickInvoice(nextId: string) {
+    if (nextId === current?.id) return;
+    if (editorDirty && !window.confirm("You have unsaved changes on this invoice. Discard them and switch?")) {
+      return;
+    }
+    setEditorDirty(false);
+    setSelected(nextId);
+  }
 
   return (
     <div className="space-y-6">
@@ -219,13 +238,22 @@ export function DocumentView({ id }: { id: string }) {
             </EmptyState>
           ) : (
             <div className="space-y-6">
-              {invoices.length > 1 && <InvoicePicker invoices={invoices} current={current.id} onPick={setSelected} />}
+              {invoices.length > 1 && <InvoicePicker invoices={invoices} current={current.id} onPick={pickInvoice} />}
               <InvoiceEditor
                 key={`${current.id}:${phase}`}
                 invoice={current}
+                onDirtyChange={setEditorDirty}
+                hasNextReview={Boolean(nextReview)}
                 onSaved={(updated) => {
                   setSavedInvoices((s) => ({ ...s, [updated.id]: updated }));
+                  setEditorDirty(false);
                   doc.reload();
+                }}
+                onSavedAndNext={(updated) => {
+                  setSavedInvoices((s) => ({ ...s, [updated.id]: updated }));
+                  setEditorDirty(false);
+                  doc.reload();
+                  if (nextReview) setSelected(nextReview.id);
                 }}
               />
             </div>

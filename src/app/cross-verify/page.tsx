@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   errorMessage,
@@ -233,6 +233,14 @@ export default function CrossVerifyPage() {
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
   const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const l = params.get("left");
+    const r = params.get("right");
+    if (l) setLeft(l);
+    if (r) setRight(r);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<CrossVerifyOut | null>(null);
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, errorMessage, FILE_TYPES, isActiveStatus, type DocStatus } from "@/lib/api";
+import { cx } from "@/lib/format";
 import { useApi, useInterval } from "@/lib/useApi";
 import { DocumentsTable } from "@/components/dashboard/DocumentsTable";
 import { StatsCards } from "@/components/dashboard/StatsCards";

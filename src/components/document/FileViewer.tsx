@@ -20,6 +20,8 @@ const VIEW_HEIGHT = "h-[62vh] sm:h-[min(78vh,960px)]";
 function OriginalFile({ doc }: { doc: DocumentOut }) {
   const kind = viewerKind(doc);
   const [state, setState] = useState<{ id: string; url?: string; error?: string } | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const [rotation, setRotation] = useState(0);
 
   // Fetched as a blob (so the X-API-Key header can be sent) and shown from a local object URL.
   useEffect(() => {
@@ -61,10 +63,64 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
     );
   }
   return (
-    <div className={cx("scrollbar-thin overflow-auto rounded-xl border border-line bg-[repeating-conic-gradient(var(--color-ink-50)_0_25%,white_0_50%)] bg-[length:16px_16px] p-3", VIEW_HEIGHT)}>
-      {/* Object URLs of user uploads are not suitable for next/image optimisation. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={current.url} alt={`Original document: ${doc.filename}`} className="mx-auto h-auto max-w-full rounded-md shadow-[var(--shadow-raised)]" />
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-ink-50/60 px-2.5 py-1.5 text-xs">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(50, z - 25))}
+            disabled={zoom <= 50}
+            aria-label="Zoom out"
+            className="grid h-7 w-7 place-items-center rounded-md text-ink-600 transition-colors hover:bg-white hover:text-ink-900 disabled:opacity-40"
+          >
+            <Icon name="zoomOut" size={15} />
+          </button>
+          <span className="num w-11 text-center font-semibold text-ink-700">{zoom}%</span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(250, z + 25))}
+            disabled={zoom >= 250}
+            aria-label="Zoom in"
+            className="grid h-7 w-7 place-items-center rounded-md text-ink-600 transition-colors hover:bg-white hover:text-ink-900 disabled:opacity-40"
+          >
+            <Icon name="zoomIn" size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setZoom(100);
+              setRotation(0);
+            }}
+            className="ml-1 rounded-md px-2 py-1 font-medium text-ink-600 transition-colors hover:bg-white hover:text-ink-900"
+          >
+            Reset
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => setRotation((r) => (r + 90) % 360)}
+          aria-label="Rotate image 90 degrees clockwise"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-ink-600 transition-colors hover:bg-white hover:text-ink-900"
+        >
+          <Icon name="rotateCw" size={14} />
+          Rotate
+        </button>
+      </div>
+      <div className={cx("scrollbar-thin overflow-auto rounded-xl border border-line bg-[repeating-conic-gradient(var(--color-ink-50)_0_25%,white_0_50%)] bg-[length:16px_16px] p-3", VIEW_HEIGHT)}>
+        {/* Object URLs of user uploads are not suitable for next/image optimisation. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={current.url}
+          alt={`Original document: ${doc.filename}`}
+          style={{
+            width: `${zoom}%`,
+            maxWidth: zoom > 100 ? "none" : "100%",
+            transform: rotation ? `rotate(${rotation}deg)` : undefined,
+            transformOrigin: "center center",
+          }}
+          className="mx-auto h-auto rounded-md shadow-[var(--shadow-raised)] transition-transform duration-200"
+        />
+      </div>
     </div>
   );
 }
@@ -119,7 +175,7 @@ export function PagesText({ pages, loading, error }: { pages: PageOut[] | undefi
       {pages.map((p) => {
         const conf = p.ocr_confidence === null ? null : Math.round(p.ocr_confidence <= 1 ? p.ocr_confidence * 100 : p.ocr_confidence);
         return (
-          <article key={`${p.page_number}-${p.sheet_name ?? ""}`} className="overflow-hidden rounded-xl border border-line">
+          <article id={`page-${p.page_number}`} key={`${p.page_number}-${p.sheet_name ?? ""}`} className="scroll-mt-4 overflow-hidden rounded-xl border border-line">
             <header className="flex flex-wrap items-center gap-2 border-b border-line bg-ink-50/60 px-3.5 py-2 text-xs">
               <span className="font-semibold text-ink-800">{p.sheet_name ? `Sheet “${p.sheet_name}”` : `Page ${p.page_number}`}</span>
               <Chip className={p.method === "failed" ? "bg-red-50 text-red-700 ring-red-100" : undefined}>{METHOD_LABEL[p.method] ?? p.method}</Chip>
