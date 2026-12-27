@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   api,
   errorMessage,
@@ -227,20 +227,25 @@ function DocPicker({ id, label, hint, value, onChange, docs, exclude }: {
   );
 }
 
+function useInitialQueryParams() {
+  const search = useSyncExternalStore(
+    () => () => {},
+    () => window.location.search,
+    () => "",
+  );
+  const params = new URLSearchParams(search);
+  return { left: params.get("left") ?? "", right: params.get("right") ?? "" };
+}
+
 export default function CrossVerifyPage() {
   const docs = useApi("cv-docs", () => api.listDocuments({ limit: 500 }));
   const history = useApi("cv-history", () => api.listCrossVerifications(20));
-  const [left, setLeft] = useState("");
-  const [right, setRight] = useState("");
+  const initial = useInitialQueryParams();
+  const [leftPick, setLeft] = useState<string | null>(null);
+  const [rightPick, setRight] = useState<string | null>(null);
+  const left = leftPick ?? initial.left;
+  const right = rightPick ?? initial.right;
   const [running, setRunning] = useState(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const l = params.get("left");
-    const r = params.get("right");
-    if (l) setLeft(l);
-    if (r) setRight(r);
-  }, []);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<CrossVerifyOut | null>(null);
 
