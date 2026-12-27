@@ -1,150 +1,49 @@
-# AI Document Intelligence System
+# Frontend — AI Document Intelligence
 
-Upload invoices, receipts, scanned PDFs, images, Excel and CSV files. The system extracts the text
-(OCR where needed), pulls out the invoice fields with Gemini, checks the arithmetic, flags anything
-doubtful for a person to review, cross-checks documents against each other, and makes everything
-searchable through a REST API and a web interface.
+Next.js (App Router) + TypeScript + Tailwind UI for the [AI Document Intelligence System Backend](https://github.com/maruf-ahamed-fardin/AI-Aocument-Intelligence-System-backend).
 
-**Key property: it never invents values.** Every value the model returns must be found in the
-document text; anything that cannot be found is discarded and flagged.
-
-| | |
+| Page | What it does |
 | --- | --- |
-| Architecture and design decisions | [docs/architecture.md](docs/architecture.md) |
-| Database schema | [docs/database.md](docs/database.md) · DDL: [docs/schema.sql](docs/schema.sql) |
-| Evaluation report (measured metrics) | [docs/evaluation_report.md](docs/evaluation_report.md) |
-| AI prompts and AI-assisted development | [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md) |
-| API reference (live) | http://localhost:8000/docs (OpenAPI) |
+| `/` | Stats, drag-and-drop multi-file upload with per-file results, documents table with live progress (polls every 2 s while anything is queued/processing), "Reprocess all failed". |
+| `/documents/[id]` | Original file viewer (PDF/PNG/JPG inline; TIFF and spreadsheets as extracted text) plus per-page text with method and OCR confidence; one editable card per invoice with confidence indicators, evidence quotes, validation issues, line-item editing, save/approve and correction history; processing timeline. |
+| `/search` | Hybrid / keyword / semantic search with structured filters; highlighted snippets. |
+| `/cross-verify` | Compare two processed documents field by field; history of previous runs. |
 
-## What it does
-
-| Assignment task | Implementation |
-| --- | --- |
-| 1. Document processing | PDF (digital text via PyMuPDF, per-page scanned detection, repair of damaged files with qpdf), JPG/PNG/TIFF incl. multi-page TIFF, XLSX/XLS/CSV (all sheets, header-row detection, encoding and delimiter sniffing). OCR: OpenCV clean-up (denoise, deskew, binarise) + Tesseract, with Gemini vision as fallback for poor scans. Corrupted, encrypted, empty and mislabelled files fail with a clear reason. |
-| 2. AI extraction | Gemini structured output: invoice number, date, supplier, customer, subtotal, tax, total, currency, line items. Every field is nullable with a confidence and an evidence quote. Grounding check removes invented values. Large PDFs are split into individual invoices first. Spreadsheet rows with known columns are mapped without the LLM. |
-| 3. Validation | Missing fields, unparseable numbers, negative/zero amounts, qty x price = amount, line items = subtotal, subtotal + tax = total, implausible tax rate, future dates, low confidence, ambiguous currency, duplicate invoices (supplier + number) and duplicate files (SHA-256). Errors put the invoice in `needs_review`. |
-| Cross-verification | PDF vs PDF and PDF vs Excel/CSV: invoices matched by number (or supplier + total), field-by-field and line-item comparison. |
-| 4. Backend API | FastAPI: upload, status/progress, results, page text, original file, manual corrections (audited, re-validated), approval, reprocess one / all failed, search, cross-verify, stats. Background processing with Celery + Redis; large PDFs fan out into parallel OCR jobs. |
-| 5. Database and search | PostgreSQL + pgvector: documents, pages, processing history, invoices, line items, validation issues, corrections, text chunks. Keyword search (full-text, GIN index), semantic search (Gemini embeddings, HNSW index), hybrid (rank fusion), filters on supplier, dates, amounts, currency, status. |
-| 6. Frontend | Next.js: multi-file drag-and-drop upload, live progress, document viewer next to editable fields (confidence colours, evidence, issues), line-item editing, approval, history, search, cross-verification. |
-| 7. Tests and evaluation | 82 automated tests (pytest; 81 pass, 1 Tesseract test skipped where Tesseract is not installed) across processing, OCR, spreadsheets, extraction, validation, API, Celery and failure cases ([results](docs/test_results.txt)). Evaluation script measures accuracy, timing, success and failure rates on a labeled dataset. |
-
-## Measured results
-
-On the labeled synthetic dataset (28 files, 35 invoices, `gemini-3.5-flash-lite`, 51 uncached Gemini calls):
-100% field accuracy, 100% line-item recall, 22/22 valid files processed, 6/6 broken files rejected
-with a clear reason, 3/3 injected errors caught, 1/32 clean invoices sent to review (a `$` amount).
-Median 2.4 s per document. The regex baseline without an LLM scores 78.2% field accuracy.
-These are pipeline results on three generated layouts, not production accuracy on real invoices;
-see [the report](docs/evaluation_report.md) for the full numbers and their limits.
-
-## Quick start (Docker)
-
-Requirements: Docker Desktop (Windows/macOS) or Docker Engine + Compose (Linux).
+## Run locally
 
 ```bash
-cp .env.example .env          # then put your GEMINI_API_KEY in .env
-docker compose up --build
-```
-
-* Web app: http://localhost:3000
-* API + interactive docs: http://localhost:8000/docs
-* Health: http://localhost:8000/health
-
-Services: `postgres` (pgvector), `redis`, `api`, `worker` (orchestration and extraction),
-`worker-ocr` (OCR, scale with `docker compose up --scale worker-ocr=4`), `frontend`.
-
-Run the tests inside the container:
-
-```bash
-docker compose run --rm api pytest -q
-```
-
-## Local development (without Docker)
-
-Backend (Python 3.12+). Without Postgres/Redis it uses SQLite and runs jobs inline:
-
-```bash
-cd backend
-python -m venv .venv && .venv/Scripts/activate      # Windows; on Linux/macOS: source .venv/bin/activate
-pip install -r requirements-dev.txt
-set CELERY_EAGER=true                                # PowerShell: $env:CELERY_EAGER="true"; bash: export CELERY_EAGER=true
-uvicorn app.main:app --reload --port 8000
-pytest -q
-```
-
-Scanned documents need either Tesseract on the PATH (installed automatically in Docker) or a
-`GEMINI_API_KEY` (vision fallback).
-
-Frontend (Node 20+):
-
-```bash
-cd frontend
 npm install
-npm run dev        # http://localhost:3000, talks to NEXT_PUBLIC_API_URL (default http://localhost:8000)
+cp .env.example .env.local   # optional; defaults work for a local backend
+npm run dev                   # http://localhost:3000
 ```
 
-## Configuration
+The backend must allow the UI's origin via `CORS_ORIGINS` (default `http://localhost:3000`).
 
-All settings are environment variables (see [.env.example](.env.example)); the main ones:
+Other scripts: `npm run build`, `npm start`, `npm run lint`.
+
+## Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | none | Enables LLM extraction, vision OCR fallback and semantic embeddings |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Extraction model |
-| `GEMINI_FAST_MODEL` | `gemini-3.1-flash-lite` | Vision OCR fallback model |
-| `LLM_ENABLED` | `true` | `false` = regex extraction only, no data leaves the server |
-| `API_KEY` | none | If set, every `/api` call needs `X-API-Key` |
-| `OCR_MIN_CONFIDENCE` | `60` | Below this Tesseract confidence, the vision fallback is tried |
-| `PAGE_BATCH_SIZE` | `20` | Pages per OCR job for large PDFs |
-| `MAX_UPLOAD_MB` | `200` | Per-file upload limit |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL. |
+| `NEXT_PUBLIC_API_KEY` | _(empty)_ | Sent as `X-API-Key` on every request when the backend has `API_KEY` set. Visible in the browser bundle — use only for demo/internal deployments. |
 
-**Gemini free tier:** about 20 requests per day per model. That is enough to try the system, not
-to process volume; use a paid key for real workloads (one extraction call per invoice, plus one
-vision call per poorly scanned page).
+Both are inlined at **build** time (they are `NEXT_PUBLIC_`), so changing them requires a rebuild.
 
-## API overview
+## Docker
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/api/documents` | Upload one or more files (multipart field `files`) |
-| GET | `/api/documents` | List, filter by status / type / filename |
-| GET | `/api/documents/{id}` | Status, progress, processing history |
-| GET | `/api/documents/{id}/results` | Extracted invoices, line items, issues, corrections |
-| GET | `/api/documents/{id}/pages` | Text per page/sheet and how it was obtained |
-| GET | `/api/documents/{id}/file` | Original file |
-| POST | `/api/documents/{id}/reprocess` | Re-run processing |
-| POST | `/api/jobs/reprocess-failed` | Re-queue every failed document |
-| GET / PATCH | `/api/invoices/{id}` | Read / correct fields and line items, approve |
-| GET | `/api/search` | `q`, `mode=keyword\|semantic\|hybrid`, supplier, customer, status, currency, date and amount ranges |
-| POST / GET | `/api/cross-verify` | Compare two documents / list previous comparisons |
-| GET | `/api/stats` | Counts for the dashboard |
-
-## Project structure
-
-```
-backend/
-  app/
-    api.py              REST endpoints
-    worker.py           Celery tasks (fan-out OCR, finalize)
-    models.py           SQLAlchemy models (schema)
-    pipeline/           detect, pdf, ocr, spreadsheet, segment, extract, normalize, validate,
-                        crossverify, embed, llm (Gemini client with retries and cache)
-    services/           processing (orchestration), search, review (corrections)
-  prompts/extraction.md LLM extraction prompt
-  evaluation/           synthetic data generator, labeled dataset builder, evaluation + report
-  tests/                pytest suite
-frontend/               Next.js app
-docs/                   architecture, schema, evaluation report, AI disclosure
-docker-compose.yml
+```bash
+docker build -t doc-intel-frontend --build-arg NEXT_PUBLIC_API_URL=http://localhost:8000 .
+docker run -p 3000:3000 doc-intel-frontend
 ```
 
-## Limitations and next steps
+The image uses Next.js `output: "standalone"` and runs `node server.js` as a non-root user.
 
-* The evaluation uses generated invoices (exact labels, three layouts); real supplier layouts vary more.
-  The next step is a hand-labeled sample of real invoices.
-* Invoice splitting in large PDFs uses page markers and invoice-number changes; invoices without numbers
-  or page markers may be merged. An LLM boundary check per page would help here.
-* Line items from scanned tables are the hardest part and depend on OCR quality.
-* The rate limiter is per API process; behind several replicas it should move to Redis.
-* The frontend API key is visible in the browser; a public deployment needs real user authentication.
+## Code layout
+
+- `src/lib/api.ts` — the only place that talks to the API; types mirror `backend/app/schemas.py`.
+- `src/lib/useApi.ts` — small fetch/poll hooks (`useApi`, `useInterval`).
+- `src/components/` — shared UI (`ui.tsx`), dashboard, document review and search highlight components.
+
+Money values arrive as decimal strings and are displayed verbatim with their currency code (never parsed to floats).
+Search snippets are rendered without `dangerouslySetInnerHTML`: only `<mark>` tags are turned into elements, all other text is escaped by React.
