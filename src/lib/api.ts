@@ -5,7 +5,8 @@
  */
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
+const USE_PROXY = process.env.NEXT_PUBLIC_USE_API_PROXY === "true";
+const API_KEY = USE_PROXY ? "" : process.env.NEXT_PUBLIC_API_KEY || "";
 
 // ---------------------------------------------------------------- enums
 export type FileType = "pdf" | "image" | "xlsx" | "xls" | "csv";
@@ -317,14 +318,18 @@ function headers(extra?: Record<string, string>): Record<string, string> {
 type Query = Record<string, string | number | undefined | null>;
 
 function buildUrl(path: string, query?: Query): string {
-  const url = new URL(API_URL + path);
-  if (query) {
-    for (const [k, v] of Object.entries(query)) {
-      if (v === undefined || v === null || v === "") continue;
-      url.searchParams.set(k, String(v));
-    }
+  const base = USE_PROXY
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/api/proxy`
+    : API_URL;
+  const full = `${base}${path}`;
+  if (!query) return full;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined || v === null || v === "") continue;
+    params.set(k, String(v));
   }
-  return url.toString();
+  const qs = params.toString();
+  return qs ? `${full}?${qs}` : full;
 }
 
 async function parseError(res: Response): Promise<ApiError> {
