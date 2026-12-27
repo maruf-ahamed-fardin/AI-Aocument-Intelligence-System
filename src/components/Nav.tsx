@@ -8,6 +8,7 @@ import { BRAND } from "@/lib/brand";
 import { cx } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Icon, LogoMark, type IconName } from "./Icon";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface NavLink {
   href: string;
@@ -213,6 +214,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Footer */}
       <div className="mt-auto space-y-0.5 border-t border-side-line px-3 py-3">
+        <ThemeToggle />
         <StatusPanel />
         <a
           href={`${API_URL}/docs`}

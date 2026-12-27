@@ -7,6 +7,7 @@ import { DocumentsTable } from "@/components/dashboard/DocumentsTable";
 import { StatsCards } from "@/components/dashboard/StatsCards";
 import { UploadZone } from "@/components/dashboard/UploadZone";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import {
   Alert,
   buttonClass,
@@ -24,12 +25,14 @@ const PAGE_SIZE = 25;
 type StatusFilter = "" | DocStatus;
 
 export default function DocumentsPage() {
+  const { notify } = useToast();
   const [status, setStatus] = useState<StatusFilter>("");
   const [fileType, setFileType] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [bulkMsg, setBulkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [mobileUploadOpen, setMobileUploadOpen] = useState(false);
 
   const stats = useApi("stats", api.stats);
   const anyActive = (stats.data?.by_status.queued ?? 0) + (stats.data?.by_status.processing ?? 0) > 0;
@@ -62,10 +65,14 @@ export default function DocumentsPage() {
     setBulkMsg(null);
     try {
       const ids = await api.reprocessFailed();
-      setBulkMsg({ ok: true, text: ids.length ? `${ids.length} failed document${ids.length === 1 ? " was" : "s were"} sent back to the queue.` : "There are no failed documents." });
+      const text = ids.length ? `${ids.length} failed document${ids.length === 1 ? " was" : "s were"} sent back to the queue.` : "There are no failed documents.";
+      setBulkMsg({ ok: true, text });
+      notify(text, "success");
       refresh();
     } catch (e) {
-      setBulkMsg({ ok: false, text: errorMessage(e) });
+      const msg = errorMessage(e);
+      setBulkMsg({ ok: false, text: msg });
+      notify(msg, "error");
     } finally {
       setBulkBusy(false);
     }
@@ -112,9 +119,9 @@ export default function DocumentsPage() {
       {bulkMsg && (bulkMsg.ok ? <Alert tone="success">{bulkMsg.text}</Alert> : <ErrorBox message={bulkMsg.text} />)}
 
       {reviewCount > 0 && status !== "needs_review" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-ember-200 bg-gradient-to-r from-ember-50 to-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-amber-200 bg-gradient-to-r from-amber-50 to-white px-5 py-4">
           <div className="flex items-center gap-3.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ember-500 text-white shadow-sm">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white shadow-sm">
               <Icon name="pencil" size={19} />
             </span>
             <div>
@@ -133,9 +140,30 @@ export default function DocumentsPage() {
       <StatsCards stats={stats.data} />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
-        <Card id="upload" title="Upload" description="Processing starts as soon as files arrive." className="xl:sticky xl:top-8">
-          <UploadZone onUploaded={refresh} />
-        </Card>
+        <div id="upload" className="scroll-mt-20 xl:sticky xl:top-8">
+          {(stats.data?.documents ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setMobileUploadOpen((o) => !o)}
+              aria-expanded={mobileUploadOpen}
+              className={cx(
+                buttonClass("secondary"),
+                "mb-3 flex w-full items-center justify-between xl:hidden",
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Icon name="upload" size={16} />
+                {mobileUploadOpen ? "Hide upload panel" : "Upload invoices"}
+              </span>
+              <Icon name={mobileUploadOpen ? "chevronUp" : "chevronDown"} size={16} />
+            </button>
+          )}
+          <div className={(stats.data?.documents ?? 0) > 0 && !mobileUploadOpen ? "hidden xl:block" : "block"}>
+            <Card title="Upload" description="Processing starts as soon as files arrive.">
+              <UploadZone onUploaded={refresh} />
+            </Card>
+          </div>
+        </div>
 
         <Card
           flush

@@ -14,8 +14,8 @@
   --color-ink-100: #ebebeb;
   --color-ink-200: #dbdbdb;
   --color-ink-300: #bababa;
-  --color-ink-400: #959595;
-  --color-ink-500: #777777;
+  --color-ink-400: #6b6b6b;
+  --color-ink-500: #595959;
   --color-ink-600: #555555;
   --color-ink-700: #424242;
   --color-ink-800: #2a2a2a;
@@ -45,6 +45,7 @@
   --color-side-line: #e2e2e2;
 
   --color-paper: #f7f7f7;
+  --color-surface: #ffffff;
   --color-line: #ebebeb;
   --color-line-strong: #dbdbdb;
 
@@ -173,4 +174,113 @@
 }
 .live-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.toast-in {
+  animation: toast-in 0.2s ease-out;
+}
+
+/* Dark theme overrides */
+html.dark {
+  color-scheme: dark;
+  --color-paper: #0f1012;
+  --color-surface: #18191d;
+  --color-side: #131417;
+  --color-side-hover: #1f2127;
+  --color-side-line: #272930;
+  --color-line: #272930;
+  --color-line-strong: #363944;
+
+  --color-ink-50: #1f2127;
+  --color-ink-100: #272930;
+  --color-ink-200: #363944;
+  --color-ink-300: #525663;
+  --color-ink-400: #9ca0ad;
+  --color-ink-500: #b2b6c2;
+  --color-ink-600: #c8cbd5;
+  --color-ink-700: #dbdde5;
+  --color-ink-800: #eceef2;
+  --color-ink-900: #f5f6f8;
+  --color-ink-950: #ffffff;
+
+  --color-ember-50: #1e1b3a;
+  --color-ember-100: #282352;
+  --color-ember-200: #393275;
+  --color-ember-600: #8c7ff9;
+  --color-ember-700: #a69bf9;
+  --color-ember-800: #c9c2fb;
+
+  --color-tide-50: #152238;
+  --color-tide-100: #1c2f4f;
+  --color-tide-200: #274370;
+  --color-tide-600: #5c98f8;
+  --color-tide-700: #8ab4fa;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-raised: 0 12px 32px -12px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+html.dark .bg-white {
+  background-color: var(--color-surface);
+}
+html.dark .bg-white\/95 {
+  background-color: rgb(24 25 29 / 0.95);
+}
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60 {
+  background-color: rgb(120 53 15 / 0.25);
+}
+html.dark .from-amber-50 {
+  --tw-gradient-from: rgb(120 53 15 / 0.28);
+}
+html.dark .to-white {
+  --tw-gradient-to: var(--color-surface);
+}
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-700 {
+  color: #fcd34d;
+}
+html.dark .border-amber-200 {
+  border-color: rgb(217 119 6 / 0.35);
+}
+html.dark .bg-emerald-50 {
+  background-color: rgb(6 78 59 / 0.28);
+}
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
+  color: #6ee7b7;
+}
+html.dark .border-emerald-200 {
+  border-color: rgb(16 185 129 / 0.35);
+}
+html.dark .bg-red-50,
+html.dark .bg-red-50\/60,
+html.dark .bg-red-50\/70 {
+  background-color: rgb(127 29 29 / 0.28);
+}
+html.dark .text-red-700,
+html.dark .text-red-800,
+html.dark .text-red-900 {
+  color: #fca5a5;
+}
+html.dark .border-red-200 {
+  border-color: rgb(239 68 68 / 0.35);
+}
+html.dark .ring-black\/\[0\.06\] {
+  --tw-ring-color: rgb(255 255 255 / 0.1);
+}
+html.dark .ring-black\/\[0\.12\] {
+  --tw-ring-color: rgb(255 255 255 / 0.18);
 }

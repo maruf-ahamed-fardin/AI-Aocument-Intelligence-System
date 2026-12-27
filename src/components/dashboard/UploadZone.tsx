@@ -6,7 +6,8 @@ import { api, errorMessage, type UploadResult } from "@/lib/api";
 import { cx, formatBytes } from "@/lib/format";
 import { ACCEPT_ATTR, checkFiles, MAX_FILE_MB, MAX_FILES, type LocalRejection } from "@/lib/upload";
 import { Icon } from "@/components/Icon";
-import { ErrorBox, Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { ErrorBox, ProgressBar, Spinner } from "@/components/ui";
 
 const FORMATS = ["PDF", "JPG", "PNG", "TIFF", "XLSX", "XLS", "CSV"];
 
@@ -16,9 +17,10 @@ interface Outcome {
 }
 
 export function UploadZone({ onUploaded }: { onUploaded: () => void }) {
+  const { notify } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [sending, setSending] = useState<{ count: number; bytes: number } | null>(null);
+  const [sending, setSending] = useState<{ count: number; bytes: number; pct: number } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,15 +31,32 @@ export function UploadZone({ onUploaded }: { onUploaded: () => void }) {
     setOutcome(null);
     if (!accepted.length) {
       setOutcome({ server: [], local: rejected });
+      notify(`${rejected.length} file${rejected.length === 1 ? "" : "s"} could not be uploaded.`, "error");
       return;
     }
-    setSending({ count: accepted.length, bytes: accepted.reduce((n, f) => n + f.size, 0) });
+    setSending({ count: accepted.length, bytes: accepted.reduce((n, f) => n + f.size, 0), pct: 0 });
     try {
-      const res = await api.uploadDocuments(accepted);
+      const res = await api.uploadDocumentsWithProgress(accepted, (pct) => {
+        setSending((cur) => (cur ? { ...cur, pct } : cur));
+      });
       setOutcome({ server: res, local: rejected });
-      if (res.some((r) => r.accepted)) onUploaded();
+      const queued = res.filter((r) => r.accepted).length;
+      const failed = res.filter((r) => !r.accepted).length + rejected.length;
+      if (queued > 0) {
+        onUploaded();
+        notify(
+          failed > 0
+            ? `${queued} queued, ${failed} rejected.`
+            : `${queued} file${queued === 1 ? "" : "s"} queued for processing.`,
+          failed > 0 ? "info" : "success",
+        );
+      } else if (failed > 0) {
+        notify(`${failed} file${failed === 1 ? "" : "s"} rejected.`, "error");
+      }
     } catch (e) {
-      setError(errorMessage(e));
+      const msg = errorMessage(e);
+      setError(msg);
+      notify(msg, "error");
       if (rejected.length) setOutcome({ server: [], local: rejected });
     } finally {
       setSending(null);
@@ -94,6 +113,7 @@ export function UploadZone({ onUploaded }: { onUploaded: () => void }) {
               Sending {sending.count} file{sending.count === 1 ? "" : "s"}…
             </p>
             <p className="mt-1 text-sm text-ink-500">{formatBytes(sending.bytes)} · processing starts right after</p>
+            <ProgressBar value={sending.pct} label="Upload progress" className="mt-4 w-full max-w-xs" />
           </>
         ) : (
           <>

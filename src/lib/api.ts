@@ -400,6 +400,46 @@ export const api = {
     }
   },
 
+  /** Upload files with real byte transfer progress via XMLHttpRequest. */
+  uploadDocumentsWithProgress(files: File[], onProgress?: (pct: number) => void): Promise<UploadResult[]> {
+    return new Promise((resolve, reject) => {
+      const form = new FormData();
+      for (const f of files) form.append("files", f, f.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", buildUrl("/api/documents"));
+      xhr.setRequestHeader("Accept", "application/json");
+      if (API_KEY) xhr.setRequestHeader("X-API-Key", API_KEY);
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        let parsed: unknown = null;
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          parsed = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as UploadResult[]);
+          return;
+        }
+        const detail = parsed && typeof parsed === "object" && "detail" in parsed ? parsed.detail : parsed;
+        if (xhr.status === 400 && Array.isArray(detail)) {
+          resolve(detail as UploadResult[]);
+          return;
+        }
+        reject(new ApiError(xhr.status, detailMessage(detail, `${xhr.status} ${xhr.statusText || "Request failed"}`), detail));
+      };
+      xhr.onerror = () => {
+        reject(new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`));
+      };
+      xhr.send(form);
+    });
+  },
+
   /** Original file as a blob (fetched with the API key header so it also works when auth is on). */
   async getFileBlob(id: string, signal?: AbortSignal): Promise<Blob> {
     let res: Response;
