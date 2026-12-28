@@ -10,6 +10,7 @@ const API_KEY = USE_PROXY ? "" : process.env.NEXT_PUBLIC_API_KEY || "";
 
 // ---------------------------------------------------------------- enums
 export type FileType = "pdf" | "image" | "xlsx" | "xls" | "csv";
+export type DocRole = "invoice" | "purchase_order" | "receipt";
 export type DocStatus = "queued" | "processing" | "completed" | "needs_review" | "failed";
 export type InvoiceStatus = "ok" | "needs_review" | "approved";
 export type PageMethod = "text" | "ocr" | "vision" | "spreadsheet" | "failed";
@@ -53,6 +54,7 @@ export interface DocumentOut {
   mime_type: string;
   size_bytes: number;
   sha256: string;
+  doc_role?: DocRole;
   status: DocStatus;
   progress: number;
   page_count: number | null;
@@ -331,6 +333,189 @@ export interface HealthOut {
   queue: string;
 }
 
+// ---------------------------------------------------------------- analytics
+export interface CurrencyTotalOut {
+  currency: string;
+  total: Money;
+  subtotal: Money;
+  tax: Money;
+  invoice_count: number;
+}
+
+export interface MonthlySpendOut {
+  month: string;
+  currency: string;
+  total: Money;
+  invoice_count: number;
+}
+
+export interface SupplierSpendOut {
+  supplier_name: string;
+  currency: string;
+  total: Money;
+  invoice_count: number;
+  share_pct: number;
+}
+
+export interface IssueCodeCountOut {
+  code: string;
+  severity: Severity;
+  count: number;
+}
+
+export interface AnalyticsOut {
+  available_currencies: string[];
+  active_currency: string | null;
+  totals_by_currency: CurrencyTotalOut[];
+  document_count: number;
+  invoice_count: number;
+  ok_count: number;
+  approved_count: number;
+  needs_review_count: number;
+  auto_pass_rate: number;
+  avg_processing_ms: number | null;
+  monthly_spend: MonthlySpendOut[];
+  top_suppliers: SupplierSpendOut[];
+  issues_by_code: IssueCodeCountOut[];
+  status_breakdown: Record<string, number>;
+}
+
+// ---------------------------------------------------------------- copilot / chat
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatRequest {
+  question: string;
+  history?: ChatTurn[];
+  currency?: string;
+}
+
+export interface CopilotCitation {
+  document_id: string;
+  filename: string;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  supplier_name: string | null;
+  total: Money | null;
+  currency: string | null;
+  page_number: number | null;
+  snippet: string | null;
+}
+
+export interface CopilotMetric {
+  label: string;
+  value: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  mode: "gemini" | "fallback";
+  citations: CopilotCitation[];
+  summary_metrics: CopilotMetric[];
+  follow_ups: string[];
+}
+
+// ---------------------------------------------------------------- 3-way matching
+export type ThreeWayStatus = "approved" | "variance" | "blocked";
+
+export interface ThreeWayHeaderCheck {
+  field: string;
+  status: "match" | "variance" | "blocked";
+  po: string | null;
+  receipt: string | null;
+  invoice: string | null;
+}
+
+export interface ThreeWayFinding {
+  severity: "variance" | "blocked";
+  code: string;
+  message: string;
+}
+
+export interface ThreeWayLineItem {
+  description: string;
+  ordered_qty: string | null;
+  delivered_qty: string | null;
+  billed_qty: string | null;
+  po_unit_price: Money | null;
+  billed_unit_price: Money | null;
+  po_amount: Money | null;
+  billed_amount: Money | null;
+  qty_variance: string | null;
+  price_variance: Money | null;
+  status: "match" | "variance" | "blocked";
+  flags: string[];
+}
+
+export interface ThreeWaySummary {
+  po_total: Money | null;
+  receipt_total: Money | null;
+  invoice_total: Money | null;
+  overbill_amount: Money | null;
+  currency: string | null;
+  matched_lines: number;
+  blocked_lines: number;
+  variance_lines: number;
+  total_lines: number;
+}
+
+export interface ThreeWayMatchResult {
+  status: ThreeWayStatus;
+  verdict_message: string;
+  summary: ThreeWaySummary;
+  header_checks: ThreeWayHeaderCheck[];
+  findings: ThreeWayFinding[];
+  line_items: ThreeWayLineItem[];
+}
+
+export interface ThreeWayMatchOut {
+  id: string;
+  po_document_id: string;
+  receipt_document_id: string;
+  invoice_document_id: string;
+  status: ThreeWayStatus;
+  summary: ThreeWaySummary;
+  result: ThreeWayMatchResult;
+  created_at: string;
+}
+
+// ---------------------------------------------------------------- saved directory
+export interface SavedPartyIn {
+  role: "supplier" | "customer";
+  name: string;
+  details?: string | null;
+  default_currency?: string | null;
+}
+
+export interface SavedPartyOut {
+  id: string;
+  role: "supplier" | "customer";
+  name: string;
+  details: string | null;
+  default_currency: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedCatalogItemIn {
+  description: string;
+  default_quantity?: string;
+  unit_price: string;
+  currency?: string | null;
+}
+
+export interface SavedCatalogItemOut {
+  id: string;
+  description: string;
+  default_quantity: string;
+  unit_price: Money;
+  currency: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // ---------------------------------------------------------------- transport
 export class ApiError extends Error {
   constructor(
@@ -546,6 +731,57 @@ export const api = {
   crossVerify: (left_document_id: string, right_document_id: string) =>
     request<CrossVerifyOut>("POST", "/api/cross-verify", { json: { left_document_id, right_document_id } }),
   listCrossVerifications: (limit = 20) => request<CrossVerifyOut[]>("GET", "/api/cross-verify", { query: { limit } }),
+
+  setDocumentRole: (id: string, doc_role: DocRole) =>
+    request<DocumentOut>("PATCH", `/api/documents/${encodeURIComponent(id)}/role`, { json: { doc_role } }),
+
+  analytics: (params: { date_from?: string; date_to?: string; currency?: string } = {}) =>
+    request<AnalyticsOut>("GET", "/api/analytics", { query: params }),
+
+  async exportInvoices(
+    format: "csv" | "xlsx",
+    params: Omit<SearchParams, "q" | "mode" | "limit" | "offset"> = {},
+  ): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    const url = buildUrl("/api/invoices/export", { format, ...params });
+    try {
+      res = await fetch(url, {
+        headers: API_KEY ? { "X-API-Key": API_KEY } : undefined,
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`);
+    }
+    if (!res.ok) throw await parseError(res);
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^";]+)"?/i);
+    return {
+      blob: await res.blob(),
+      filename: match ? match[1] : `docdesk-invoices.${format}`,
+    };
+  },
+
+  chat: (body: ChatRequest) => request<ChatResponse>("POST", "/api/chat", { json: body }),
+
+  threeWayMatch: (po_document_id: string, receipt_document_id: string, invoice_document_id: string) =>
+    request<ThreeWayMatchOut>("POST", "/api/three-way-match", {
+      json: { po_document_id, receipt_document_id, invoice_document_id },
+    }),
+  listThreeWayMatches: (limit = 20) =>
+    request<ThreeWayMatchOut[]>("GET", "/api/three-way-match", { query: { limit } }),
+
+  listParties: (role?: "supplier" | "customer") =>
+    request<SavedPartyOut[]>("GET", "/api/parties", { query: role ? { role } : undefined }),
+  createParty: (body: SavedPartyIn) =>
+    request<SavedPartyOut>("POST", "/api/parties", { json: body }),
+  deleteParty: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/parties/${encodeURIComponent(id)}`),
+
+  listCatalogItems: () => request<SavedCatalogItemOut[]>("GET", "/api/catalog-items"),
+  createCatalogItem: (body: SavedCatalogItemIn) =>
+    request<SavedCatalogItemOut>("POST", "/api/catalog-items", { json: body }),
+  deleteCatalogItem: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/catalog-items/${encodeURIComponent(id)}`),
 };
 
 export const isActiveStatus = (s: DocStatus) => s === "queued" || s === "processing";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, errorMessage, isActiveStatus, type InvoiceOut } from "@/lib/api";
+import { api, errorMessage, isActiveStatus, type DocRole, type InvoiceOut } from "@/lib/api";
 import { cx, formatBytes, formatDateTime, formatMs, pageRange, plural } from "@/lib/format";
 import { useApi, useInterval } from "@/lib/useApi";
 import { Icon } from "@/components/Icon";
@@ -80,7 +80,21 @@ export function DocumentView({ id }: { id: string }) {
   const [editorDirty, setEditorDirty] = useState(false);
   const [savedInvoices, setSavedInvoices] = useState<Record<string, InvoiceOut>>({});
   const [reprocessing, setReprocessing] = useState(false);
+  const [roleBusy, setRoleBusy] = useState(false);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
+
+  async function updateRole(nextRole: DocRole) {
+    setRoleBusy(true);
+    try {
+      await api.setDocumentRole(id, nextRole);
+      doc.reload();
+      notify(`Tagged as ${nextRole === "purchase_order" ? "Purchase Order" : nextRole === "receipt" ? "Delivery Receipt" : "Invoice"}.`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setRoleBusy(false);
+    }
+  }
 
   async function reprocess() {
     setReprocessing(true);
@@ -176,7 +190,20 @@ export function DocumentView({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <div className="flex w-full items-start gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+        <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
+          <label htmlFor="doc-role-select" className="sr-only">Document type for 3-way match</label>
+          <select
+            id="doc-role-select"
+            value={d.doc_role ?? "invoice"}
+            disabled={roleBusy}
+            onChange={(e) => void updateRole(e.target.value as DocRole)}
+            title="Document role used in 3-Way Matching"
+            className="select-chevron h-10 cursor-pointer rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-ink-800 shadow-sm transition hover:border-ink-300 disabled:opacity-60"
+          >
+            <option value="invoice">Role: Invoice</option>
+            <option value="purchase_order">Role: Purchase Order</option>
+            <option value="receipt">Role: Delivery Receipt</option>
+          </select>
           <DownloadButton doc={d} />
           <button
             type="button"

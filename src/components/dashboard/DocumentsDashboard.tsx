@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -48,6 +49,7 @@ export function DocumentsDashboard({
   const [offset, setOffset] = useState(0);
   const [bulkMsg, setBulkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
   const [mobileUploadOpen, setMobileUploadOpen] = useState(false);
 
   // Debounce filename search by 200ms so typing stays snappy and avoids spamming the API.
@@ -86,6 +88,27 @@ export function DocumentsDashboard({
   function filterBy(next: StatusFilter) {
     setStatus(next);
     setOffset(0);
+  }
+
+  async function handleExport(format: "csv" | "xlsx") {
+    setExporting(format);
+    try {
+      const { blob, filename } = await api.exportInvoices(format, {
+        file_type: fileType || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.rel = "noopener";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`Exported ${filename}`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setExporting(null);
+    }
   }
 
   async function reprocessFailed() {
@@ -131,6 +154,28 @@ export function DocumentsDashboard({
         description="Upload invoices in any format. Each one is read, checked against its own numbers, and sent to you only when something needs a person."
         actions={
           <>
+            <Link href="/analytics" className={buttonClass("secondary")}>
+              <Icon name="barChart" size={16} />
+              <span>Analytics</span>
+            </Link>
+            <button
+              type="button"
+              className={buttonClass("secondary")}
+              disabled={exporting !== null}
+              onClick={() => void handleExport("csv")}
+            >
+              <Icon name="download" size={16} />
+              <span className="max-sm:hidden">{exporting === "csv" ? "Exporting…" : "CSV"}</span>
+            </button>
+            <button
+              type="button"
+              className={buttonClass("secondary")}
+              disabled={exporting !== null}
+              onClick={() => void handleExport("xlsx")}
+            >
+              <Icon name="fileSpreadsheet" size={16} />
+              <span className="max-sm:hidden">{exporting === "xlsx" ? "Exporting…" : "Excel"}</span>
+            </button>
             {failedCount > 0 && (
               <button type="button" className={buttonClass("danger")} onClick={reprocessFailed} disabled={bulkBusy}>
                 <Icon name="refresh" size={16} />

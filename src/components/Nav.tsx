@@ -19,7 +19,7 @@ interface NavLink {
 
 const LINKS: NavLink[] = [
   { href: "/", label: "Documents", short: "Documents", icon: "inbox" },
-  { href: "/search", label: "Search", short: "Search", icon: "search" },
+  { href: "/analytics", label: "Analytics", short: "Analytics", icon: "barChart" },
   { href: "/cross-verify", label: "Cross-verify", short: "Compare", icon: "compare" },
   { href: "/create", label: "Create invoice", short: "Create", icon: "filePlus" },
 ];
@@ -173,6 +173,28 @@ function StatusPanel() {
   );
 }
 
+function SearchShortcutLink({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const active = isActive("/search", pathname);
+  return (
+    <Link
+      href="/search"
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "flex h-9 items-center gap-2 rounded-lg bg-white px-2.5 text-[13px] transition",
+        active
+          ? "font-medium text-ink-900 shadow-[0_1px_2px_rgb(28_28_28/0.06)] ring-1 ring-ember-400"
+          : "text-ink-400 ring-1 ring-black/[0.06] hover:text-ink-600 hover:ring-black/[0.12]",
+      )}
+    >
+      <Icon name="search" size={15} className={active ? "text-ember-600" : undefined} />
+      <span className="flex-1">Search invoices</span>
+      <kbd className="rounded border border-line bg-paper px-1.5 font-sans text-xs font-semibold text-ink-400">/</kbd>
+    </Link>
+  );
+}
+
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
@@ -187,15 +209,21 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Primary actions */}
       <div className="space-y-2 px-3">
-        <Link
-          href="/search"
-          onClick={onNavigate}
-          className="flex h-9 items-center gap-2 rounded-lg bg-white px-2.5 text-[13px] text-ink-400 ring-1 ring-black/[0.06] transition hover:text-ink-600 hover:ring-black/[0.12]"
+        <Suspense
+          fallback={
+            <Link
+              href="/search"
+              onClick={onNavigate}
+              className="flex h-9 items-center gap-2 rounded-lg bg-white px-2.5 text-[13px] text-ink-400 ring-1 ring-black/[0.06]"
+            >
+              <Icon name="search" size={15} />
+              <span className="flex-1">Search invoices</span>
+              <kbd className="rounded border border-line bg-paper px-1.5 font-sans text-xs font-semibold text-ink-400">/</kbd>
+            </Link>
+          }
         >
-          <Icon name="search" size={15} />
-          <span className="flex-1">Search invoices</span>
-          <kbd className="rounded border border-line bg-paper px-1.5 font-sans text-xs font-semibold text-ink-400">/</kbd>
-        </Link>
+          <SearchShortcutLink onNavigate={onNavigate} />
+        </Suspense>
         <Link
           href="/#upload"
           onClick={onNavigate}

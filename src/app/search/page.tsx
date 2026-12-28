@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { api, FILE_TYPES, INVOICE_STATUSES, type SearchMode, type SearchParams } from "@/lib/api";
+import { api, errorMessage, FILE_TYPES, INVOICE_STATUSES, type SearchMode, type SearchParams } from "@/lib/api";
 import { cx, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Highlight } from "@/components/Highlight";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import {
   Badge,
   buttonClass,
@@ -56,9 +57,42 @@ const MATCH_LABEL: Record<string, string> = {
 };
 
 export default function SearchPage() {
+  const { notify } = useToast();
   const [form, setForm] = useState<Filters>(EMPTY);
   const [submitted, setSubmitted] = useState<{ filters: Filters; offset: number } | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
+
+  async function handleExport(format: "csv" | "xlsx") {
+    if (!submitted) return;
+    setExporting(format);
+    try {
+      const f = submitted.filters;
+      const { blob, filename } = await api.exportInvoices(format, {
+        supplier: f.supplier.trim() || undefined,
+        customer: f.customer.trim() || undefined,
+        status: f.status.trim() || undefined,
+        currency: f.currency.trim() || undefined,
+        file_type: f.file_type.trim() || undefined,
+        date_from: f.date_from.trim() || undefined,
+        date_to: f.date_to.trim() || undefined,
+        min_total: f.min_total.trim() || undefined,
+        max_total: f.max_total.trim() || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.rel = "noopener";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`Exported ${filename}`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const key = submitted ? JSON.stringify(submitted) : null;
   const res = useApi(key, () => {
@@ -213,6 +247,28 @@ export default function SearchPage() {
         <Card
           flush
           title={res.data ? `${res.data.total} result${res.data.total === 1 ? "" : "s"}` : "Searching…"}
+          actions={
+            res.data && res.data.total > 0 ? (
+              <>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  disabled={exporting !== null}
+                  onClick={() => void handleExport("csv")}
+                >
+                  <Icon name="download" size={14} /> CSV
+                </button>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  disabled={exporting !== null}
+                  onClick={() => void handleExport("xlsx")}
+                >
+                  <Icon name="fileSpreadsheet" size={14} /> Excel
+                </button>
+              </>
+            ) : undefined
+          }
           description={
             res.data && (
               <>

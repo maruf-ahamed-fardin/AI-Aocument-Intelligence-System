@@ -8,13 +8,16 @@ import {
   isProcessedStatus,
   type CrossVerifyOut,
   type CrossVerifyPair,
+  type DocRole,
   type DocumentOut,
   type FieldCompareStatus,
+  type ThreeWayMatchOut,
 } from "@/lib/api";
 import { cx, fieldLabel, formatDateTime, formatRelative, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Icon } from "@/components/Icon";
 import {
+  Alert,
   Badge,
   buttonClass,
   Card,
@@ -22,7 +25,9 @@ import {
   ErrorBox,
   FileTypeIcon,
   labelClass,
+  Money,
   PageHeader,
+  Segmented,
   selectClass,
   SkeletonRows,
 } from "@/components/ui";
@@ -237,20 +242,155 @@ function useInitialQueryParams() {
   return { left: params.get("left") ?? "", right: params.get("right") ?? "" };
 }
 
+function roleLabel(role?: DocRole) {
+  if (role === "purchase_order") return "PO";
+  if (role === "receipt") return "Receipt";
+  return "Invoice";
+}
+
+function ThreeWayResultView({ match, names }: { match: ThreeWayMatchOut; names: Map<string, string> }) {
+  const res = match.result;
+  const s = match.summary;
+  const cur = s.currency;
+  const poName = names.get(match.po_document_id) ?? "Purchase Order";
+  const recName = names.get(match.receipt_document_id) ?? "Delivery Receipt";
+  const invName = names.get(match.invoice_document_id) ?? "Vendor Invoice";
+
+  const bannerTone = match.status === "approved" ? "success" : match.status === "variance" ? "warning" : "danger";
+  const bannerTitle =
+    match.status === "approved"
+      ? "Approved to pay"
+      : match.status === "variance"
+        ? "Review variance before paying"
+        : "Payment blocked — Discrepancy found";
+
+  return (
+    <div className="space-y-5">
+      <Alert tone={bannerTone} title={bannerTitle}>
+        <p>{res.verdict_message}</p>
+        <p className="mt-1 text-xs opacity-80">
+          PO: <Link href={`/documents/${match.po_document_id}`} className="underline">{poName}</Link>
+          {" · "}Receipt: <Link href={`/documents/${match.receipt_document_id}`} className="underline">{recName}</Link>
+          {" · "}Invoice: <Link href={`/documents/${match.invoice_document_id}`} className="underline">{invName}</Link>
+        </p>
+      </Alert>
+
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
+        <div className="bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">PO Total</p>
+          <p className="mt-1 font-display text-lg font-bold text-ink-900"><Money amount={s.po_total} currency={cur} /></p>
+        </div>
+        <div className="bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Receipt Total</p>
+          <p className="mt-1 font-display text-lg font-bold text-ink-900"><Money amount={s.receipt_total} currency={cur} /></p>
+        </div>
+        <div className="bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Billed Total</p>
+          <p className="mt-1 font-display text-lg font-bold text-ink-900"><Money amount={s.invoice_total} currency={cur} /></p>
+        </div>
+        <div className="bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Variance / Overbill</p>
+          <p className={cx("mt-1 font-display text-lg font-bold", s.overbill_amount && Number(s.overbill_amount) > 0 ? "text-red-700" : "text-emerald-700")}>
+            <Money amount={s.overbill_amount} currency={cur} />
+          </p>
+        </div>
+      </div>
+
+      {res.findings && res.findings.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-400">Findings ({res.findings.length})</p>
+          <ul className="space-y-1.5">
+            {res.findings.map((f, i) => (
+              <li
+                key={`${f.code}-${i}`}
+                className={cx(
+                  "flex flex-wrap items-center gap-2 rounded-lg border px-3.5 py-2 text-sm",
+                  f.severity === "blocked" ? "border-red-200 bg-red-50/70 text-red-900" : "border-amber-200 bg-amber-50/70 text-amber-900",
+                )}
+              >
+                <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold">{f.code}</span>
+                <span>{f.message}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {res.line_items && res.line_items.length > 0 && (
+        <div className="overflow-hidden rounded-lg border border-line bg-white">
+          <div className="overflow-x-auto">
+            <table className="min-w-[700px] w-full text-sm">
+              <thead className="bg-ink-50/60 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-line">
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Item</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Ordered (PO)</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Delivered (GRN)</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">Billed (Inv)</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">PO vs Billed Price</th>
+                  <th scope="col" className="px-4 py-2.5 text-right font-semibold">Status &amp; Flags</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {res.line_items.map((li, i) => (
+                  <tr
+                    key={`${li.description}-${i}`}
+                    className={li.status === "blocked" ? "bg-red-50/60" : li.status === "variance" ? "bg-amber-50/60" : ""}
+                  >
+                    <td className="px-4 py-2.5 font-medium text-ink-900">{li.description}</td>
+                    <td className="num px-3 py-2.5 text-right text-ink-700">{li.ordered_qty ?? "—"}</td>
+                    <td className="num px-3 py-2.5 text-right text-ink-700">{li.delivered_qty ?? "—"}</td>
+                    <td className="num px-3 py-2.5 text-right font-semibold text-ink-900">{li.billed_qty ?? "—"}</td>
+                    <td className="num px-3 py-2.5 text-right text-xs text-ink-600">
+                      {li.po_unit_price ?? "—"} → <span className="font-semibold text-ink-900">{li.billed_unit_price ?? "—"}</span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Badge value={li.status} />
+                        {li.flags.map((flag) => (
+                          <span key={flag} className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-700">
+                            {flag}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CrossVerifyPage() {
   const docs = useApi("cv-docs", () => api.listDocuments({ limit: 500 }));
   const history = useApi("cv-history", () => api.listCrossVerifications(20));
+  const threeWayHistory = useApi("tw-history", () => api.listThreeWayMatches(20));
   const initial = useInitialQueryParams();
+  const [mode, setMode] = useState<"two_way" | "three_way">("two_way");
   const [leftPick, setLeft] = useState<string | null>(null);
   const [rightPick, setRight] = useState<string | null>(null);
   const left = leftPick ?? initial.left;
   const right = rightPick ?? initial.right;
+  const [poDoc, setPoDoc] = useState("");
+  const [recDoc, setRecDoc] = useState("");
+  const [invDoc, setInvDoc] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<CrossVerifyOut | null>(null);
+  const [shownThreeWay, setShownThreeWay] = useState<ThreeWayMatchOut | null>(null);
 
   const processed = (docs.data?.items ?? []).filter((d) => isProcessedStatus(d.status));
   const names = new Map((docs.data?.items ?? []).map((d) => [d.id, d.filename]));
+
+  const sortedForRole = (targetRole: DocRole) =>
+    [...processed].sort((a, b) => {
+      const am = (a.doc_role ?? "invoice") === targetRole ? 0 : 1;
+      const bm = (b.doc_role ?? "invoice") === targetRole ? 0 : 1;
+      return am - bm;
+    });
 
   async function run() {
     setRunning(true);
@@ -266,13 +406,177 @@ export default function CrossVerifyPage() {
     }
   }
 
+  async function runThreeWay() {
+    setRunning(true);
+    setError(null);
+    try {
+      const tw = await api.threeWayMatch(poDoc, recDoc, invDoc);
+      setShownThreeWay(tw);
+      threeWayHistory.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Cross-verify"
-        title="Compare two documents"
-        description="Check that two sources tell the same story — for example the PDF invoices from a supplier against your Excel ledger. Every invoice is paired and compared field by field."
+        eyebrow="Verification"
+        title={mode === "two_way" ? "Compare two documents" : "3-Way AP Matching"}
+        description={
+          mode === "two_way"
+            ? "Check that two sources tell the same story — for example the PDF invoices from a supplier against your Excel ledger."
+            : "Match Purchase Order (ordered), Delivery Receipt (delivered), and Vendor Invoice (billed) to catch overbilling, short deliveries, and price spikes."
+        }
+        actions={
+          <Segmented<"two_way" | "three_way">
+            label="Verification mode"
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              setError(null);
+            }}
+            options={[
+              { id: "two_way", label: "2-Way Compare" },
+              { id: "three_way", label: "3-Way Match" },
+            ]}
+          />
+        }
       />
+
+      {mode === "three_way" ? (
+        <>
+          <Card>
+            {docs.error && <ErrorBox message={docs.error} onRetry={docs.reload} />}
+            {docs.loading && <SkeletonRows rows={2} />}
+            {docs.data && processed.length < 3 && (
+              <EmptyState
+                icon="tripleCheck"
+                compact
+                title="Three processed documents are needed"
+                action={<Link href="/" className={buttonClass("primary", "sm")}>Upload documents</Link>}
+              >
+                Upload a Purchase Order, a Delivery Receipt (GRN), and a Vendor Invoice, then tag their roles inside each document view.
+              </EmptyState>
+            )}
+            {docs.data && processed.length >= 3 && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {(
+                    [
+                      { id: "tw-po", label: "1. Purchase Order (PO)", role: "purchase_order" as DocRole, value: poDoc, set: setPoDoc, hint: "What you ordered & agreed price." },
+                      { id: "tw-rec", label: "2. Delivery Receipt (GRN)", role: "receipt" as DocRole, value: recDoc, set: setRecDoc, hint: "Quantities actually received." },
+                      { id: "tw-inv", label: "3. Vendor Invoice", role: "invoice" as DocRole, value: invDoc, set: setInvDoc, hint: "What the supplier billed you." },
+                    ]
+                  ).map((picker) => (
+                    <div
+                      key={picker.id}
+                      className={cx(
+                        "rounded-lg border p-4 transition-colors",
+                        picker.value ? "border-ember-200 bg-ember-50/40" : "border-line bg-paper/60",
+                      )}
+                    >
+                      <label htmlFor={picker.id} className={labelClass}>{picker.label}</label>
+                      <select
+                        id={picker.id}
+                        className={selectClass}
+                        value={picker.value}
+                        onChange={(e) => picker.set(e.target.value)}
+                      >
+                        <option value="">Choose document…</option>
+                        {sortedForRole(picker.role).map((d) => (
+                          <option key={d.id} value={d.id}>
+                            [{roleLabel(d.doc_role)}] {d.filename}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-2 text-xs text-ink-400">{picker.hint}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <p className="text-xs text-ink-500">
+                    Automatically blocks payment on overbilled quantities, price increases above PO, or unordered items.
+                  </p>
+                  <button
+                    type="button"
+                    className={cx(buttonClass("accent", "lg"), "w-full sm:w-auto")}
+                    disabled={!poDoc || !recDoc || !invDoc || running}
+                    onClick={() => void runThreeWay()}
+                  >
+                    <Icon name="tripleCheck" size={18} />
+                    {running ? "Matching…" : "Run 3-Way Match"}
+                  </button>
+                </div>
+                {error && <ErrorBox message={error} />}
+              </div>
+            )}
+          </Card>
+
+          {shownThreeWay && (
+            <Card
+              title="3-Way Match Result"
+              actions={
+                <button type="button" className={buttonClass("ghost", "sm")} onClick={() => setShownThreeWay(null)}>
+                  <Icon name="x" size={14} /> Close
+                </button>
+              }
+            >
+              <ThreeWayResultView match={shownThreeWay} names={names} />
+            </Card>
+          )}
+
+          <Card flush title="Earlier 3-Way Matches" description="Audit trail of every PO / Receipt / Invoice verification.">
+            {threeWayHistory.error && <div className="p-5"><ErrorBox message={threeWayHistory.error} onRetry={threeWayHistory.reload} /></div>}
+            {threeWayHistory.loading && <SkeletonRows rows={2} />}
+            {threeWayHistory.data && threeWayHistory.data.length === 0 && (
+              <EmptyState icon="clock" compact title="No 3-way matches yet">
+                Run a match above to inspect ordered vs delivered vs billed quantities.
+              </EmptyState>
+            )}
+            {threeWayHistory.data && threeWayHistory.data.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-ink-50/50 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+                    <tr className="border-b border-line">
+                      <th scope="col" className="py-2.5 pl-5 pr-3 font-semibold">Documents</th>
+                      <th scope="col" className="px-3 py-2.5 font-semibold">Verdict</th>
+                      <th scope="col" className="hidden px-3 py-2.5 font-semibold md:table-cell">Totals (PO / Inv)</th>
+                      <th scope="col" className="hidden px-3 py-2.5 font-semibold sm:table-cell">When</th>
+                      <th scope="col" className="py-2.5 pr-5"><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {threeWayHistory.data.map((m) => (
+                      <tr key={m.id} className={cx("transition-colors", shownThreeWay?.id === m.id ? "bg-ember-50/50" : "hover:bg-ink-50/70")}>
+                        <td className="max-w-md py-3 pl-5 pr-3 text-xs">
+                          <span className="block truncate font-medium text-ink-800">PO: {names.get(m.po_document_id) ?? "Deleted"}</span>
+                          <span className="block truncate text-ink-500">GRN: {names.get(m.receipt_document_id) ?? "Deleted"} · Inv: {names.get(m.invoice_document_id) ?? "Deleted"}</span>
+                        </td>
+                        <td className="px-3 py-3"><Badge value={m.status} /></td>
+                        <td className="num hidden px-3 py-3 text-xs text-ink-600 md:table-cell">
+                          {m.summary.currency ?? ""} {m.summary.po_total ?? "—"} / {m.summary.invoice_total ?? "—"}
+                        </td>
+                        <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell" title={formatDateTime(m.created_at)}>
+                          {formatRelative(m.created_at)}
+                        </td>
+                        <td className="py-3 pr-5 text-right">
+                          <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setShownThreeWay(m)}>
+                            Open
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </>
+      ) : (
+        <>
 
       <Card>
         {docs.error && <ErrorBox message={docs.error} onRetry={docs.reload} />}
@@ -366,6 +670,8 @@ export default function CrossVerifyPage() {
           </div>
         )}
       </Card>
+        </>
+      )}
     </div>
   );
 }

@@ -6,6 +6,8 @@ import {
   api,
   errorMessage,
   type CreateInvoicePayload,
+  type SavedCatalogItemOut,
+  type SavedPartyOut,
   type SavedTemplateOut,
   type UploadResult,
 } from "@/lib/api";
@@ -109,6 +111,11 @@ export function InvoiceBuilder() {
     exportDesignAsTemplateHtml(createPresetDesign("stripe")),
   );
   const [savedTemplates, setSavedTemplates] = useState<SavedTemplateOut[]>([]);
+  const [savedParties, setSavedParties] = useState<SavedPartyOut[]>([]);
+  const [catalogItems, setCatalogItems] = useState<SavedCatalogItemOut[]>([]);
+  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [showCatalogManage, setShowCatalogManage] = useState(false);
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"studio" | "data">("studio");
   const [mobileTab, setMobileTab] = useState<"design" | "data" | "preview">("design");
@@ -151,6 +158,121 @@ export function InvoiceBuilder() {
       active = false;
     };
   }, []);
+
+  // Load saved suppliers, clients, and catalog line items for 1-click autofill.
+  useEffect(() => {
+    let active = true;
+    api.listParties().then((items) => { if (active) setSavedParties(items); }).catch(() => {});
+    api.listCatalogItems().then((items) => { if (active) setCatalogItems(items); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const suppliers = useMemo(() => savedParties.filter((p) => p.role === "supplier"), [savedParties]);
+  const customers = useMemo(() => savedParties.filter((p) => p.role === "customer"), [savedParties]);
+
+  async function saveParty(role: "supplier" | "customer") {
+    const name = role === "supplier" ? form.supplier_name.trim() : form.customer_name.trim();
+    const details = role === "supplier" ? form.supplier_details.trim() : form.customer_details.trim();
+    if (!name) {
+      notify(`Enter a ${role === "supplier" ? "supplier" : "client"} name first.`, "error");
+      return;
+    }
+    try {
+      const saved = await api.createParty({
+        role,
+        name,
+        details: details || null,
+        default_currency: role === "supplier" ? form.currency : null,
+      });
+      setSavedParties((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)));
+      if (role === "supplier") setSelectedSupplierId(saved.id);
+      else setSelectedCustomerId(saved.id);
+      notify(`Saved "${saved.name}" to directory.`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  async function removeParty(id: string, role: "supplier" | "customer") {
+    try {
+      await api.deleteParty(id);
+      setSavedParties((prev) => prev.filter((p) => p.id !== id));
+      if (role === "supplier") setSelectedSupplierId("");
+      else setSelectedCustomerId("");
+      notify("Removed from directory.", "info");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  function applyParty(id: string, role: "supplier" | "customer") {
+    if (role === "supplier") setSelectedSupplierId(id);
+    else setSelectedCustomerId(id);
+    const p = savedParties.find((x) => x.id === id);
+    if (!p) return;
+    if (role === "supplier") {
+      setForm((prev) => ({
+        ...prev,
+        supplier_name: p.name,
+        supplier_details: p.details ?? "",
+        currency: p.default_currency && CURRENCIES.includes(p.default_currency) ? p.default_currency : prev.currency,
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        customer_name: p.name,
+        customer_details: p.details ?? "",
+      }));
+    }
+    setSavedDoc(null);
+  }
+
+  function addCatalogLine(itemId: string) {
+    const item = catalogItems.find((x) => x.id === itemId);
+    if (!item) return;
+    setLines((prev) => {
+      const hasOnlyBlank = prev.length === 1 && !prev[0].description.trim() && Number(prev[0].unit_price) === 0;
+      const nextLine: FormLine = {
+        key: nextKey(),
+        description: item.description,
+        quantity: item.default_quantity,
+        unit_price: item.unit_price,
+      };
+      return hasOnlyBlank ? [nextLine] : [...prev, nextLine];
+    });
+    setSavedDoc(null);
+    notify(`Added "${item.description}" from catalog.`, "info");
+  }
+
+  async function saveLineToCatalog(line: FormLine) {
+    const desc = line.description.trim();
+    if (!desc) {
+      notify("Enter a description before saving to catalog.", "error");
+      return;
+    }
+    try {
+      const saved = await api.createCatalogItem({
+        description: desc,
+        default_quantity: line.quantity.trim() || "1",
+        unit_price: line.unit_price.trim() || "0.00",
+        currency: form.currency,
+      });
+      setCatalogItems((prev) => [...prev, saved].sort((a, b) => a.description.localeCompare(b.description)));
+      notify(`Saved "${saved.description}" to catalog.`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  async function removeCatalogItem(id: string) {
+    try {
+      await api.deleteCatalogItem(id);
+      setCatalogItems((prev) => prev.filter((x) => x.id !== id));
+      notify("Removed from catalog.", "info");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
 
   // Auto-persist active working design draft locally so page reloads don't lose tweaks.
   useEffect(() => {
@@ -516,9 +638,41 @@ export function InvoiceBuilder() {
               </div>
             </Card>
 
-            <Card title="Parties">
+            <Card title="Parties" description="Save recurring suppliers and clients for 1-click autofill.">
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div className="space-y-3">
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Load saved supplier"
+                      value={selectedSupplierId}
+                      onChange={(e) => applyParty(e.target.value, "supplier")}
+                      className={cx(selectClass, "h-8 flex-1 text-xs")}
+                    >
+                      <option value="">Saved suppliers ({suppliers.length})…</option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void saveParty("supplier")}
+                      title="Save current supplier to directory"
+                      className={cx(buttonClass("secondary", "sm"), "h-8 px-2 text-xs")}
+                    >
+                      + Save
+                    </button>
+                    {selectedSupplierId && (
+                      <button
+                        type="button"
+                        onClick={() => void removeParty(selectedSupplierId, "supplier")}
+                        aria-label="Delete selected supplier"
+                        title="Delete saved supplier"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    )}
+                  </div>
                   <div>
                     <label htmlFor="cb-sup" className={labelClass}>From (Supplier)</label>
                     <input
@@ -544,6 +698,38 @@ export function InvoiceBuilder() {
                   </div>
                 </div>
                 <div className="space-y-3">
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Load saved client"
+                      value={selectedCustomerId}
+                      onChange={(e) => applyParty(e.target.value, "customer")}
+                      className={cx(selectClass, "h-8 flex-1 text-xs")}
+                    >
+                      <option value="">Saved clients ({customers.length})…</option>
+                      {customers.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void saveParty("customer")}
+                      title="Save current client to directory"
+                      className={cx(buttonClass("secondary", "sm"), "h-8 px-2 text-xs")}
+                    >
+                      + Save
+                    </button>
+                    {selectedCustomerId && (
+                      <button
+                        type="button"
+                        onClick={() => void removeParty(selectedCustomerId, "customer")}
+                        aria-label="Delete selected client"
+                        title="Delete saved client"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    )}
+                  </div>
                   <div>
                     <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer)</label>
                     <input
@@ -574,24 +760,71 @@ export function InvoiceBuilder() {
             <Card
               title="Line items"
               actions={
-                <button
-                  type="button"
-                  className={buttonClass("secondary", "sm")}
-                  onClick={() =>
-                    setLines((prev) => [...prev, { key: nextKey(), description: "", quantity: "1", unit_price: "0.00" }])
-                  }
-                >
-                  <Icon name="plus" size={14} /> Add row
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Add item from catalog"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) addCatalogLine(e.target.value);
+                    }}
+                    className={cx(selectClass, "h-8 w-44 text-xs")}
+                  >
+                    <option value="">+ From catalog ({catalogItems.length})…</option>
+                    {catalogItems.map((it) => (
+                      <option key={it.id} value={it.id}>
+                        {it.description} ({it.currency ?? form.currency} {it.unit_price})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className={buttonClass("secondary", "sm")}
+                    onClick={() =>
+                      setLines((prev) => [...prev, { key: nextKey(), description: "", quantity: "1", unit_price: "0.00" }])
+                    }
+                  >
+                    <Icon name="plus" size={14} /> Add row
+                  </button>
+                </div>
               }
             >
+              {catalogItems.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowCatalogManage((v) => !v)}
+                    className="inline-flex items-center gap-1 font-medium text-ink-500 hover:text-ink-900"
+                  >
+                    <Icon name={showCatalogManage ? "chevronUp" : "chevronDown"} size={13} />
+                    Manage saved catalog ({catalogItems.length})
+                  </button>
+                </div>
+              )}
+              {showCatalogManage && catalogItems.length > 0 && (
+                <div className="mb-3 flex flex-wrap gap-1.5 rounded-lg border border-line bg-paper/50 p-2.5">
+                  {catalogItems.map((it) => (
+                    <span key={it.id} className="inline-flex items-center gap-1.5 rounded-md border border-line bg-white px-2 py-1 text-xs text-ink-700">
+                      <span className="max-w-44 truncate">{it.description}</span>
+                      <span className="num text-ink-400">{it.unit_price}</span>
+                      <button
+                        type="button"
+                        onClick={() => void removeCatalogItem(it.id)}
+                        aria-label={`Delete ${it.description}`}
+                        className="text-ink-400 hover:text-red-600"
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="space-y-3">
                 {lines.map((l, idx) => {
                   const amt = multiplyUnits(l.quantity, l.unit_price);
                   return (
                     <div
                       key={l.key}
-                      className="grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_76px_112px_92px_34px] sm:items-end"
+                      className="grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_72px_104px_88px_68px] sm:items-end"
                     >
                       <div>
                         <label htmlFor={`li-d-${l.key}`} className={labelClass}>
@@ -632,15 +865,26 @@ export function InvoiceBuilder() {
                           {amt !== null ? groupDigits(unitsToString(amt)) : "0.00"}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeLine(l.key)}
-                        disabled={lines.length <= 1}
-                        aria-label={`Remove line ${idx + 1}`}
-                        className="grid h-9 w-9 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                      >
-                        <Icon name="trash" size={16} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void saveLineToCatalog(l)}
+                          title="Save item to catalog"
+                          aria-label={`Save line ${idx + 1} to catalog`}
+                          className="grid h-9 w-8 place-items-center rounded-lg text-ink-400 transition hover:bg-ember-50 hover:text-ember-600"
+                        >
+                          <Icon name="bookmark" size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeLine(l.key)}
+                          disabled={lines.length <= 1}
+                          aria-label={`Remove line ${idx + 1}`}
+                          className="grid h-9 w-8 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
