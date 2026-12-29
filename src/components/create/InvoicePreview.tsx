@@ -10,7 +10,7 @@ export function InvoicePreview({ html }: { html: string }) {
         sandbox=""
         srcDoc={html}
         title="Live A4 invoice preview"
-        className="block h-[760px] w-full border-0 bg-[#ffffff]"
+        className="block h-[min(84vh,900px)] min-h-[680px] w-full border-0 bg-[#ffffff]"
       />
     </div>
   );

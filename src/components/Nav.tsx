@@ -18,14 +18,15 @@ interface NavLink {
 }
 
 const LINKS: NavLink[] = [
+  { href: "/dashboard", label: "Dashboard", short: "Dashboard", icon: "barChart" },
   { href: "/", label: "Documents", short: "Documents", icon: "inbox" },
-  { href: "/analytics", label: "Analytics", short: "Analytics", icon: "barChart" },
   { href: "/cross-verify", label: "Cross-verify", short: "Compare", icon: "compare" },
   { href: "/create", label: "Create invoice", short: "Create", icon: "filePlus" },
 ];
 
 function isActive(href: string, pathname: string | null): boolean {
   if (!pathname) return false;
+  if (href === "/dashboard") return pathname.startsWith("/dashboard") || pathname.startsWith("/analytics");
   return href === "/" ? pathname === "/" || pathname.startsWith("/documents") : pathname.startsWith(href);
 }
 

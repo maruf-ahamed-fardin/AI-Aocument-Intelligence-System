@@ -13,7 +13,7 @@ import {
   type FieldCompareStatus,
   type ThreeWayMatchOut,
 } from "@/lib/api";
-import { cx, fieldLabel, formatDateTime, formatRelative, plural } from "@/lib/format";
+import { cx, fieldLabel, formatDateTime, plural } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Icon } from "@/components/Icon";
 import {
@@ -27,6 +27,7 @@ import {
   labelClass,
   Money,
   PageHeader,
+  RelativeTime,
   Segmented,
   selectClass,
   SkeletonRows,
@@ -221,7 +222,7 @@ function DocPicker({ id, label, hint, value, onChange, docs, exclude }: {
             <FileTypeIcon type={chosen.file_type} size="sm" />
             <div className="min-w-0 text-xs">
               <p className="truncate font-semibold text-ink-800">{chosen.filename}</p>
-              <p className="text-ink-500">{plural(chosen.invoice_count, "invoice")} · uploaded {formatRelative(chosen.created_at)}</p>
+              <p className="text-ink-500">{plural(chosen.invoice_count, "invoice")} · uploaded <RelativeTime iso={chosen.created_at} /></p>
             </div>
           </>
         ) : (
@@ -559,8 +560,8 @@ export default function CrossVerifyPage() {
                         <td className="num hidden px-3 py-3 text-xs text-ink-600 md:table-cell">
                           {m.summary.currency ?? ""} {m.summary.po_total ?? "—"} / {m.summary.invoice_total ?? "—"}
                         </td>
-                        <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell" title={formatDateTime(m.created_at)}>
-                          {formatRelative(m.created_at)}
+                        <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell">
+                          <RelativeTime iso={m.created_at} />
                         </td>
                         <td className="py-3 pr-5 text-right">
                           <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setShownThreeWay(m)}>
@@ -657,7 +658,7 @@ export default function CrossVerifyPage() {
                     <td className="num hidden px-3 py-3 text-xs text-ink-600 md:table-cell">
                       {cv.summary.matches} agree · {cv.summary.mismatches} differ · {cv.summary.missing_in_left + cv.summary.missing_in_right} unpaired
                     </td>
-                    <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell" title={formatDateTime(cv.created_at)}>{formatRelative(cv.created_at)}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-3 text-ink-500 sm:table-cell"><RelativeTime iso={cv.created_at} /></td>
                     <td className="py-3 pr-5 text-right">
                       <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setShown(cv)}>
                         Open

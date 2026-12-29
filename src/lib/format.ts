@@ -4,9 +4,19 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Parse an ISO timestamp from the API, treating timezone-naive strings (SQLite) as UTC. */
+function parseApiDate(iso: string): Date {
+  const trimmed = iso.trim();
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed);
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(trimmed) && !hasTz
+    ? `${trimmed.replace(" ", "T")}Z`
+    : trimmed;
+  return new Date(normalized);
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const d = new Date(iso);
+  const d = parseApiDate(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(undefined, {
     year: "numeric",
@@ -20,9 +30,9 @@ export function formatDateTime(iso: string | null | undefined): string {
 /** "just now", "5 min ago", "3 h ago", then a short date. */
 export function formatRelative(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return "—";
-  const t = new Date(iso).getTime();
+  const t = parseApiDate(iso).getTime();
   if (Number.isNaN(t)) return iso;
-  const s = Math.round((now - t) / 1000);
+  const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 45) return "just now";
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;

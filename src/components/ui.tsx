@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cx, groupDigits } from "@/lib/format";
+import { cx, formatDateTime, formatRelative, groupDigits } from "@/lib/format";
 import { Icon, type IconName } from "./Icon";
 
 // ------------------------------------------------------------------ status pills
@@ -70,7 +70,7 @@ export function Chip({ children, className }: { children: ReactNode; className?:
 export function ProgressBar({ value, label, className }: { value: number; label?: string; className?: string }) {
   const pct = Math.max(0, Math.min(100, value));
   return (
-    <div className={cx("flex min-w-32 items-center gap-2.5", className)}>
+    <div className={cx("flex min-w-0 items-center gap-2", className)}>
       <div
         className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100"
         role="progressbar"
@@ -271,7 +271,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="scrollbar-thin -mb-px flex gap-5 overflow-x-auto border-b border-line">
+    <div role="tablist" aria-label={label} className="scrollbar-none flex gap-5 overflow-x-auto overflow-y-hidden border-b border-line">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -280,7 +280,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
           aria-selected={t.id === value}
           onClick={() => onChange(t.id)}
           className={cx(
-            "-mb-px shrink-0 border-b-2 pb-2.5 pt-1 text-sm font-semibold transition-colors",
+            "shrink-0 border-b-2 pb-2.5 pt-1 text-sm font-semibold transition-colors",
             t.id === value ? "border-ember-500 text-ink-900" : "border-transparent text-ink-400 hover:text-ink-700",
           )}
         >
@@ -413,6 +413,19 @@ export function Money({ amount, currency, className, muted }: {
       {groupDigits(amount)}
       {currency && <span className={cx("ml-1 text-[0.8em] font-medium", muted !== false && "text-ink-400")}>{currency}</span>}
     </span>
+  );
+}
+
+export function RelativeTime({ iso, className }: { iso: string | null | undefined; className?: string }) {
+  return (
+    <time
+      dateTime={iso ?? undefined}
+      title={formatDateTime(iso)}
+      suppressHydrationWarning
+      className={className}
+    >
+      {formatRelative(iso)}
+    </time>
   );
 }
 

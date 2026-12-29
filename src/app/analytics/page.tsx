@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
+import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
 
 export const metadata: Metadata = {
   title: "Analytics",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function AnalyticsPage() {
-  return <AnalyticsDashboard />;
+  return <ExecutiveDashboard />;
 }

@@ -363,6 +363,64 @@ export interface IssueCodeCountOut {
   count: number;
 }
 
+export interface FileTypeCountOut {
+  file_type: string;
+  count: number;
+  share_pct: number;
+}
+
+export interface CustomerSpendOut {
+  customer_name: string;
+  currency: string;
+  total: Money;
+  invoice_count: number;
+  share_pct: number;
+}
+
+export interface VerificationStatsOut {
+  two_way_total: number;
+  two_way_matches: number;
+  two_way_mismatches: number;
+  three_way_total: number;
+  three_way_approved: number;
+  three_way_variance: number;
+  three_way_blocked: number;
+}
+
+export interface DirectoryStatsOut {
+  saved_templates: number;
+  saved_suppliers: number;
+  saved_customers: number;
+  catalog_items: number;
+}
+
+export interface RecentInvoiceOut {
+  id: string;
+  document_id: string;
+  filename: string;
+  doc_role: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supplier_name: string | null;
+  customer_name: string | null;
+  subtotal: Money | null;
+  tax: Money | null;
+  total: Money | null;
+  currency: string | null;
+  status: string;
+  issue_count: number;
+  extraction_method: string;
+}
+
+export interface ActivityItemOut {
+  kind: "upload" | "correction" | "approval" | "two_way" | "three_way" | string;
+  title: string;
+  subtitle: string;
+  status: string;
+  href: string;
+  created_at: string;
+}
+
 export interface AnalyticsOut {
   available_currencies: string[];
   active_currency: string | null;
@@ -376,8 +434,17 @@ export interface AnalyticsOut {
   avg_processing_ms: number | null;
   monthly_spend: MonthlySpendOut[];
   top_suppliers: SupplierSpendOut[];
+  top_customers?: CustomerSpendOut[];
   issues_by_code: IssueCodeCountOut[];
   status_breakdown: Record<string, number>;
+  documents_by_status?: Record<string, number>;
+  documents_by_type?: FileTypeCountOut[];
+  documents_by_role?: Record<string, number>;
+  extraction_methods?: Record<string, number>;
+  verification_stats?: VerificationStatsOut;
+  directory_stats?: DirectoryStatsOut;
+  recent_invoices?: RecentInvoiceOut[];
+  recent_activity?: ActivityItemOut[];
 }
 
 // ---------------------------------------------------------------- copilot / chat

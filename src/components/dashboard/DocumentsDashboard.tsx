@@ -154,9 +154,9 @@ export function DocumentsDashboard({
         description="Upload invoices in any format. Each one is read, checked against its own numbers, and sent to you only when something needs a person."
         actions={
           <>
-            <Link href="/analytics" className={buttonClass("secondary")}>
+            <Link href="/dashboard" className={buttonClass("secondary")}>
               <Icon name="barChart" size={16} />
-              <span>Analytics</span>
+              <span>Dashboard</span>
             </Link>
             <button
               type="button"
@@ -214,7 +214,7 @@ export function DocumentsDashboard({
 
       <StatsCards stats={stats.data} />
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
         <div id="upload" className="scroll-mt-20 xl:sticky xl:top-8">
           {(stats.data?.documents ?? 0) > 0 && (
             <button

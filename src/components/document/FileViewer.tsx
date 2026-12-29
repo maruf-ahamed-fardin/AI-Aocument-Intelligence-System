@@ -15,11 +15,20 @@ function viewerKind(doc: DocumentOut): "pdf" | "image" | "none" {
   return "none"; // TIFF and spreadsheets: show extracted text instead
 }
 
-const VIEW_HEIGHT = "h-[62vh] sm:h-[min(78vh,960px)]";
+const VIEW_HEIGHT = "h-[72vh] min-h-[560px] sm:h-[min(84vh,960px)]";
+
+type PdfViewMode = "fit" | "width" | "toolbar";
+
+const PDF_VIEW_HASH: Record<PdfViewMode, string> = {
+  fit: "#toolbar=0&navpanes=0&view=Fit",
+  width: "#toolbar=0&navpanes=0&view=FitH",
+  toolbar: "#toolbar=1&navpanes=0&view=FitH",
+};
 
 function OriginalFile({ doc }: { doc: DocumentOut }) {
   const kind = viewerKind(doc);
   const [state, setState] = useState<{ id: string; url?: string; error?: string } | null>(null);
+  const [pdfView, setPdfView] = useState<PdfViewMode>("fit");
   const [zoom, setZoom] = useState(100);
   const [rotation, setRotation] = useState(0);
 
@@ -55,11 +64,48 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
   }
   if (kind === "pdf") {
     return (
-      <iframe
-        src={current.url}
-        title={`Original document: ${doc.filename}`}
-        className={cx("w-full rounded-xl border border-line bg-ink-50", VIEW_HEIGHT)}
-      />
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-ink-50/60 px-2.5 py-1.5 text-xs">
+          <div className="flex items-center gap-1" role="group" aria-label="PDF view mode">
+            {(
+              [
+                { id: "fit", label: "Fit page" },
+                { id: "width", label: "Fit width" },
+                { id: "toolbar", label: "PDF tools" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPdfView(opt.id)}
+                className={cx(
+                  "rounded-md px-2.5 py-1 font-medium transition-colors",
+                  pdfView === opt.id
+                    ? "bg-white text-ink-900 shadow-sm ring-1 ring-line"
+                    : "text-ink-600 hover:bg-white/70 hover:text-ink-900",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => window.open(current.url, "_blank", "noopener,noreferrer")}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-ink-600 transition-colors hover:bg-white hover:text-ink-900"
+            title="Open PDF in a new tab"
+          >
+            <Icon name="external" size={13} />
+            Open full screen
+          </button>
+        </div>
+        <iframe
+          key={`${doc.id}-${pdfView}`}
+          src={`${current.url}${PDF_VIEW_HASH[pdfView]}`}
+          title={`Original document: ${doc.filename}`}
+          className={cx("w-full rounded-xl border border-line bg-white", VIEW_HEIGHT)}
+        />
+      </div>
     );
   }
   return (
