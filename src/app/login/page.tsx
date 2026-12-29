@@ -5,16 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
+import { cx } from "@/lib/format";
 import { useAuth } from "@/components/AuthProvider";
-import { LoginMascots, type MascotMood } from "@/components/auth/LoginMascots";
+import { LivingSkyline, type SkylineMood } from "@/components/auth/LivingSkyline";
 import { Icon, LogoMark } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { ErrorBox, Spinner } from "@/components/ui";
 
-const underlineInputClass =
-  "login-underline-input block w-full border-0 border-b-[1.5px] border-ink-200 bg-transparent px-0 py-2.5 text-[15px] text-ink-950 placeholder:text-ink-300 transition-colors focus:border-ink-950 focus:outline-none";
+const fieldInputClass =
+  "login-clean-input block h-11 w-full rounded-[8px] border border-line-strong bg-white px-3.5 text-sm text-ink-950 placeholder:text-ink-300 transition focus:border-ember-500 focus:ring-2 focus:ring-ember-500/15 focus:outline-none dark:bg-[#141416] dark:text-ink-50";
 
-const microLabelClass = "block text-[11px] font-semibold tracking-wide text-ink-500";
+const fieldLabelClass = "mb-1.5 block text-xs font-semibold text-ink-700";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,8 +45,7 @@ export default function LoginPage() {
     }
   }, [loading, user, router, moodOverride]);
 
-  // Derive mascot mood cleanly without setState-in-effect
-  let mood: MascotMood = "idle";
+  let mood: SkylineMood = "idle";
   if (moodOverride === "success") {
     mood = "success";
   } else if (moodOverride === "error") {
@@ -61,9 +61,9 @@ export default function LoginPage() {
   }
 
   const activeLen = isSetup
-    ? Math.max(email.length, workspaceName.length, fullName.length)
-    : email.length;
-  const typingProgress = Math.min(1, activeLen / 28);
+    ? Math.max(email.length, workspaceName.length, fullName.length, password.length)
+    : Math.max(email.length, password.length);
+  const typingProgress = Math.min(1, activeLen / 22);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -87,64 +87,94 @@ export default function LoginPage() {
       }
       window.setTimeout(() => {
         router.replace("/dashboard");
-      }, 480);
+      }, 420);
     } catch (err) {
       setError(errorMessage(err));
       setMoodOverride("error");
       setShakeKey((k) => k + 1);
       window.setTimeout(() => {
         setMoodOverride((curr) => (curr === "error" ? null : curr));
-      }, 1300);
+      }, 1400);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#e9e9ec] px-3 py-6 sm:px-6 sm:py-10 dark:bg-ink-950">
+    <div className="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto bg-white px-4 py-8 sm:px-6">
       <div
         key={shakeKey}
-        className={[
-          "w-full max-w-[940px] overflow-hidden rounded-[26px] bg-[#f1f1f3] p-3 shadow-[0_32px_70px_-24px_rgb(18_18_24/0.24),0_2px_8px_rgb(18_18_24/0.06)] ring-1 ring-black/[0.06] md:grid md:grid-cols-12 md:gap-3 dark:bg-ink-900 dark:ring-white/[0.08]",
+        className={cx(
+          "relative z-10 my-auto w-full max-w-[940px] overflow-hidden rounded-[16px] border border-line-strong/80 bg-white shadow-[0_24px_64px_-28px_rgb(28_28_28/0.12),0_2px_8px_rgb(28_28_28/0.03)] md:grid md:grid-cols-12",
           shakeKey > 0 ? "animate-login-shake" : "animate-login-card",
-        ].join(" ")}
+        )}
       >
-        {/* Left playful 4-character stage */}
-        <div className="relative h-[220px] overflow-hidden rounded-[18px] bg-[#f1f1f3] md:col-span-6 md:h-auto md:min-h-[560px] dark:bg-ink-800/40">
-          <LoginMascots mood={mood} typingProgress={typingProgress} />
-        </div>
-
-        {/* Right crisp white sign-in panel */}
-        <div className="mt-3 flex flex-col justify-between rounded-[18px] bg-white px-7 py-9 shadow-[0_2px_16px_rgb(18_18_24/0.05)] sm:px-11 sm:py-11 md:col-span-6 md:mt-0 dark:bg-[#141416]">
-          <div>
-            {/* Centered logo mark */}
-            <div className="flex flex-col items-center text-center">
-              <LogoMark size={40} />
-              <p className="mt-2.5 text-[10px] font-bold uppercase tracking-[0.22em] text-ink-400">
+        {/* Left living architectural skyline stage */}
+        <aside className="flex flex-col justify-between border-b border-line bg-white px-5 pt-5 md:col-span-6 md:border-b-0 md:border-r md:px-6 md:pt-6">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <LogoMark size={26} />
+              <span className="font-display text-[14px] font-bold tracking-tight text-ink-950">
                 {BRAND.name}
-              </p>
-              <h1 className="mt-5 font-display text-[26px] font-bold tracking-tight text-ink-950 sm:text-[30px]">
-                {isSetup ? "Create Admin" : "Welcome back!"}
-              </h1>
-              <p className="mt-1 text-xs text-ink-400 sm:text-sm">
-                {isSetup
-                  ? "Set up your workspace to lock DocDesk"
-                  : "Please enter your details"}
-              </p>
+              </span>
             </div>
+            <span
+              className={cx(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ring-1 ring-inset transition-colors",
+                mood === "password_visible"
+                  ? "bg-amber-50 text-amber-800 ring-amber-200"
+                  : mood === "success"
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                    : mood === "error"
+                      ? "bg-red-50 text-red-700 ring-red-200"
+                      : "bg-white text-ink-600 ring-line",
+              )}
+            >
+              <Icon name="shield" size={11} className={mood === "password_visible" ? "text-amber-600" : "text-ember-600"} />
+              {mood === "password_visible"
+                ? "Shutters down"
+                : mood === "success"
+                  ? "Access granted"
+                  : mood === "error"
+                    ? "Check credentials"
+                    : isSetup
+                      ? "Setup mode"
+                      : "Encrypted"}
+            </span>
+          </div>
+
+          <div className="mt-2 h-[210px] md:mt-4 md:h-[510px]">
+            <LivingSkyline mood={mood} typingProgress={typingProgress} />
+          </div>
+        </aside>
+
+        {/* Right pure-white minimalist form */}
+        <section className="flex flex-col justify-between bg-white p-7 sm:p-11 md:col-span-6">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ember-600">
+              {isSetup ? "Workspace setup" : "Workspace access"}
+            </p>
+            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-[28px]">
+              {isSetup ? "Create Admin" : "Welcome back!"}
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-500">
+              {isSetup
+                ? "Lock your workspace, protect your Gemini API quota, and invite your team."
+                : "Enter your workspace email and password to continue."}
+            </p>
 
             {loading ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-500">
+              <div className="flex items-center gap-2 py-14 text-sm text-ink-500">
                 <Spinner /> Checking workspace status…
               </div>
             ) : (
-              <form onSubmit={(e) => void onSubmit(e)} className="mt-9 space-y-6">
+              <form onSubmit={(e) => void onSubmit(e)} className="mt-8 space-y-4">
                 {error && <ErrorBox message={error} />}
 
                 {isSetup && (
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="auth-ws" className={microLabelClass}>
+                      <label htmlFor="auth-ws" className={fieldLabelClass}>
                         Workspace / Company
                       </label>
                       <input
@@ -157,11 +187,11 @@ export default function LoginPage() {
                         onBlur={() => setFocusedField("none")}
                         onChange={(e) => setWorkspaceName(e.target.value)}
                         placeholder="Acme Finance Ltd."
-                        className={underlineInputClass}
+                        className={fieldInputClass}
                       />
                     </div>
                     <div>
-                      <label htmlFor="auth-name" className={microLabelClass}>
+                      <label htmlFor="auth-name" className={fieldLabelClass}>
                         Full name
                       </label>
                       <input
@@ -174,15 +204,15 @@ export default function LoginPage() {
                         onBlur={() => setFocusedField("none")}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Fardin Rahman"
-                        className={underlineInputClass}
+                        className={fieldInputClass}
                       />
                     </div>
                   </div>
                 )}
 
                 <div>
-                  <label htmlFor="auth-email" className={microLabelClass}>
-                    Email
+                  <label htmlFor="auth-email" className={fieldLabelClass}>
+                    Email address
                   </label>
                   <input
                     id="auth-email"
@@ -194,18 +224,18 @@ export default function LoginPage() {
                     onBlur={() => setFocusedField("none")}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
-                    className={underlineInputClass}
+                    className={fieldInputClass}
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="auth-password" className={microLabelClass}>
+                    <label htmlFor="auth-password" className={fieldLabelClass}>
                       Password
                     </label>
                     {showPassword && (
-                      <span className="text-[11px] font-medium text-ink-400">
-                        Characters aren&apos;t peeking
+                      <span className="mb-1.5 text-[11px] font-medium text-ink-400">
+                        Towers aren&apos;t peeking
                       </span>
                     )}
                   </div>
@@ -221,16 +251,16 @@ export default function LoginPage() {
                       onBlur={() => setFocusedField("none")}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={isSetup ? "At least 8 characters" : "Enter your password"}
-                      className={`${underlineInputClass} pr-10`}
+                      className={cx(fieldInputClass, "pr-11")}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       title={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-900"
+                      className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[6px] text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-900"
                     >
-                      <Icon name={showPassword ? "eyeOff" : "eye"} size={17} />
+                      <Icon name={showPassword ? "eyeOff" : "eye"} size={16} />
                     </button>
                   </div>
                 </div>
@@ -242,9 +272,9 @@ export default function LoginPage() {
                         type="checkbox"
                         checked={rememberMe}
                         onChange={(e) => setRememberMe(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-ink-300 accent-[#111111]"
+                        className="h-3.5 w-3.5 rounded border-ink-300 accent-ink-900"
                       />
-                      <span>Remember me</span>
+                      <span>Keep me signed in</span>
                     </label>
                   </div>
                 )}
@@ -255,16 +285,21 @@ export default function LoginPage() {
                     disabled={busy}
                     onMouseEnter={() => setHoverSubmit(true)}
                     onMouseLeave={() => setHoverSubmit(false)}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-[14px] font-semibold tracking-tight text-white shadow-[0_6px_18px_-6px_rgb(17_17_17/0.5)] transition-all hover:-translate-y-[1px] hover:bg-[#222222] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="group flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-ink-900 px-4 text-sm font-semibold text-white transition hover:bg-ink-950 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {busy ? (
                       <>
-                        <Spinner /> {isSetup ? "Securing workspace…" : "Log in…"}
+                        <Spinner /> {isSetup ? "Securing workspace…" : "Signing in…"}
                       </>
-                    ) : isSetup ? (
-                      "Create Admin & Lock Workspace"
                     ) : (
-                      "Log in"
+                      <>
+                        <span>{isSetup ? "Create Admin & Lock Workspace" : "Sign in"}</span>
+                        <Icon
+                          name="arrowRight"
+                          size={15}
+                          className="transition-transform group-hover:translate-x-0.5"
+                        />
+                      </>
                     )}
                   </button>
                 </div>
@@ -272,10 +307,10 @@ export default function LoginPage() {
             )}
           </div>
 
-          <div className="mt-9 border-t border-line pt-4 text-center text-xs text-ink-400">
+          <div className="mt-8 border-t border-line pt-4 text-xs text-ink-400">
             {isSetup ? (
-              <div className="flex items-center justify-between">
-                <span>Open local mode active</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>Currently in open local mode</span>
                 <Link href="/dashboard" className="font-semibold text-ink-700 hover:text-ink-950">
                   Skip for now →
                 </Link>
@@ -284,7 +319,7 @@ export default function LoginPage() {
               <span>New team members are added by an Admin in Settings.</span>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
