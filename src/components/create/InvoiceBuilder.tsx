@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { getDefaultCurrency, subscribeDefaultCurrency } from "@/lib/currencies";
 import {
   api,
   errorMessage,
@@ -22,6 +23,7 @@ import {
   type InvoiceRenderData,
 } from "@/lib/invoiceTemplates";
 import { cx, groupDigits } from "@/lib/format";
+import { CurrencyPicker } from "@/components/CurrencyPicker";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import {
@@ -38,7 +40,6 @@ import {
 import { DesignStudioPanel } from "./DesignStudioPanel";
 import { InvoicePreview } from "./InvoicePreview";
 
-const CURRENCIES = ["USD", "EUR", "GBP", "BDT", "CAD", "AUD"];
 const DRAFT_DESIGN_KEY = "docdesk-active-invoice-design";
 
 interface FormLine {
@@ -56,15 +57,43 @@ function isoToday(offsetDays = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
+function composePartyDetails(address: string, email: string, phone: string): string {
+  return [address.trim(), email.trim(), phone.trim()].filter(Boolean).join("\n");
+}
+
+function splitPartyDetails(raw: string | null | undefined): { address: string; email: string; phone: string } {
+  const lines = (raw ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  let email = "";
+  let phone = "";
+  const rest: string[] = [];
+  for (const line of lines) {
+    if (!email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(line)) {
+      email = line;
+    } else if (!phone && /^\+?[\d\s().\-]{7,}$/.test(line)) {
+      phone = line;
+    } else {
+      rest.push(line);
+    }
+  }
+  return { address: rest.join("\n"), email, phone };
+}
+
 function defaultState() {
   return {
     invoice_number: "INV-2026-001",
     invoice_date: isoToday(0),
     due_date: isoToday(14),
-    currency: "USD",
+    currency: "",
     supplier_name: "",
+    supplier_email: "",
+    supplier_phone: "",
     supplier_details: "",
     customer_name: "",
+    customer_email: "",
+    customer_phone: "",
     customer_details: "",
     tax_rate: "0",
     notes: "Payment due within 14 days. Thank you for your business.",
@@ -78,9 +107,13 @@ function sampleState() {
     due_date: isoToday(14),
     currency: "USD",
     supplier_name: "Northstar Digital Studio",
-    supplier_details: "100 Market St, Suite 400\nSan Francisco, CA 94105\nbilling@northstarstudio.example",
+    supplier_email: "billing@northstarstudio.example",
+    supplier_phone: "+1 (415) 555-0192",
+    supplier_details: "100 Market St, Suite 400\nSan Francisco, CA 94105",
     customer_name: "Acme Robotics Inc.",
-    customer_details: "55 Howard St, Floor 3\nSan Francisco, CA 94105\nap@acmerobotics.example",
+    customer_email: "ap@acmerobotics.example",
+    customer_phone: "+1 (415) 555-0148",
+    customer_details: "55 Howard St, Floor 3\nSan Francisco, CA 94105",
     tax_rate: "10",
     notes: "Bank transfer preferred (Net 14).\nReference the invoice number on payment.",
   };
@@ -98,6 +131,11 @@ function printInvoiceHtml(html: string) {
 
 export function InvoiceBuilder() {
   const { notify } = useToast();
+  const defaultCurrency = useSyncExternalStore(
+    subscribeDefaultCurrency,
+    getDefaultCurrency,
+    () => "BDT",
+  );
   const lineSeqRef = useRef(1);
   const nextKey = () => {
     lineSeqRef.current += 1;
@@ -170,9 +208,14 @@ export function InvoiceBuilder() {
   const suppliers = useMemo(() => savedParties.filter((p) => p.role === "supplier"), [savedParties]);
   const customers = useMemo(() => savedParties.filter((p) => p.role === "customer"), [savedParties]);
 
+  const effectiveCurrency = form.currency || defaultCurrency;
+
   async function saveParty(role: "supplier" | "customer") {
     const name = role === "supplier" ? form.supplier_name.trim() : form.customer_name.trim();
-    const details = role === "supplier" ? form.supplier_details.trim() : form.customer_details.trim();
+    const details =
+      role === "supplier"
+        ? composePartyDetails(form.supplier_details, form.supplier_email, form.supplier_phone)
+        : composePartyDetails(form.customer_details, form.customer_email, form.customer_phone);
     if (!name) {
       notify(`Enter a ${role === "supplier" ? "supplier" : "client"} name first.`, "error");
       return;
@@ -182,7 +225,7 @@ export function InvoiceBuilder() {
         role,
         name,
         details: details || null,
-        default_currency: role === "supplier" ? form.currency : null,
+        default_currency: role === "supplier" ? effectiveCurrency : null,
       });
       setSavedParties((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)));
       if (role === "supplier") setSelectedSupplierId(saved.id);
@@ -210,18 +253,23 @@ export function InvoiceBuilder() {
     else setSelectedCustomerId(id);
     const p = savedParties.find((x) => x.id === id);
     if (!p) return;
+    const split = splitPartyDetails(p.details);
     if (role === "supplier") {
       setForm((prev) => ({
         ...prev,
         supplier_name: p.name,
-        supplier_details: p.details ?? "",
-        currency: p.default_currency && CURRENCIES.includes(p.default_currency) ? p.default_currency : prev.currency,
+        supplier_email: split.email,
+        supplier_phone: split.phone,
+        supplier_details: split.address,
+        currency: p.default_currency && p.default_currency.length === 3 ? p.default_currency.toUpperCase() : prev.currency,
       }));
     } else {
       setForm((prev) => ({
         ...prev,
         customer_name: p.name,
-        customer_details: p.details ?? "",
+        customer_email: split.email,
+        customer_phone: split.phone,
+        customer_details: split.address,
       }));
     }
     setSavedDoc(null);
@@ -255,7 +303,7 @@ export function InvoiceBuilder() {
         description: desc,
         default_quantity: line.quantity.trim() || "1",
         unit_price: line.unit_price.trim() || "0.00",
-        currency: form.currency,
+        currency: effectiveCurrency,
       });
       setCatalogItems((prev) => [...prev, saved].sort((a, b) => a.description.localeCompare(b.description)));
       notify(`Saved "${saved.description}" to catalog.`, "success");
@@ -314,11 +362,11 @@ export function InvoiceBuilder() {
       invoice_number: form.invoice_number,
       invoice_date: form.invoice_date,
       due_date: form.due_date,
-      currency: form.currency,
+      currency: effectiveCurrency,
       supplier_name: form.supplier_name,
-      supplier_details: form.supplier_details,
+      supplier_details: composePartyDetails(form.supplier_details, form.supplier_email, form.supplier_phone),
       customer_name: form.customer_name,
-      customer_details: form.customer_details,
+      customer_details: composePartyDetails(form.customer_details, form.customer_email, form.customer_phone),
       tax_rate: form.tax_rate,
       notes: form.notes,
       line_items: lines.map((l) => {
@@ -335,7 +383,7 @@ export function InvoiceBuilder() {
       tax: groupDigits(totals.tax),
       total: groupDigits(totals.total),
     }),
-    [form, lines, totals],
+    [form, effectiveCurrency, lines, totals],
   );
 
   const compiledHtml = useMemo(() => {
@@ -418,11 +466,11 @@ export function InvoiceBuilder() {
       invoice_number: form.invoice_number.trim(),
       invoice_date: form.invoice_date,
       due_date: form.due_date || null,
-      currency: form.currency,
+      currency: effectiveCurrency,
       supplier_name: form.supplier_name.trim(),
-      supplier_details: form.supplier_details.trim() || null,
+      supplier_details: composePartyDetails(form.supplier_details, form.supplier_email, form.supplier_phone) || null,
       customer_name: form.customer_name.trim(),
-      customer_details: form.customer_details.trim() || null,
+      customer_details: composePartyDetails(form.customer_details, form.customer_email, form.customer_phone) || null,
       tax_rate: String(tax),
       notes: form.notes.trim() || null,
       line_items: validLines.map((l) => ({
@@ -604,16 +652,12 @@ export function InvoiceBuilder() {
                 </div>
                 <div>
                   <label htmlFor="cb-cur" className={labelClass}>Currency</label>
-                  <select
+                  <CurrencyPicker
                     id="cb-cur"
-                    className={selectClass}
-                    value={form.currency}
-                    onChange={(e) => setField("currency", e.target.value)}
-                  >
-                    {CURRENCIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                    ariaLabel="Invoice currency"
+                    value={effectiveCurrency}
+                    onChange={(code) => setField("currency", code)}
+                  />
                 </div>
                 <div>
                   <label htmlFor="cb-date" className={labelClass}>Issue date</label>
@@ -674,7 +718,7 @@ export function InvoiceBuilder() {
                     )}
                   </div>
                   <div>
-                    <label htmlFor="cb-sup" className={labelClass}>From (Supplier)</label>
+                    <label htmlFor="cb-sup" className={labelClass}>From (Supplier name)</label>
                     <input
                       id="cb-sup"
                       className={inputClass}
@@ -684,8 +728,34 @@ export function InvoiceBuilder() {
                       placeholder="Your company name"
                     />
                   </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="cb-sup-email" className={labelClass}>Email (optional)</label>
+                      <input
+                        id="cb-sup-email"
+                        type="email"
+                        className={inputClass}
+                        maxLength={256}
+                        value={form.supplier_email}
+                        onChange={(e) => setField("supplier_email", e.target.value)}
+                        placeholder="billing@company.com"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="cb-sup-phone" className={labelClass}>Phone (optional)</label>
+                      <input
+                        id="cb-sup-phone"
+                        type="tel"
+                        className={inputClass}
+                        maxLength={64}
+                        value={form.supplier_phone}
+                        onChange={(e) => setField("supplier_phone", e.target.value)}
+                        placeholder="+880 1XXX-XXXXXX"
+                      />
+                    </div>
+                  </div>
                   <div>
-                    <label htmlFor="cb-sup-d" className={labelClass}>Supplier details (optional)</label>
+                    <label htmlFor="cb-sup-d" className={labelClass}>Address / details (optional)</label>
                     <textarea
                       id="cb-sup-d"
                       rows={3}
@@ -693,7 +763,7 @@ export function InvoiceBuilder() {
                       className={textareaClass}
                       value={form.supplier_details}
                       onChange={(e) => setField("supplier_details", e.target.value)}
-                      placeholder={"Address\nEmail or phone"}
+                      placeholder={"Street address\nCity, ZIP / Country"}
                     />
                   </div>
                 </div>
@@ -731,7 +801,7 @@ export function InvoiceBuilder() {
                     )}
                   </div>
                   <div>
-                    <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer)</label>
+                    <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer name)</label>
                     <input
                       id="cb-cust"
                       className={inputClass}
@@ -741,8 +811,34 @@ export function InvoiceBuilder() {
                       placeholder="Client company name"
                     />
                   </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="cb-cust-email" className={labelClass}>Email (optional)</label>
+                      <input
+                        id="cb-cust-email"
+                        type="email"
+                        className={inputClass}
+                        maxLength={256}
+                        value={form.customer_email}
+                        onChange={(e) => setField("customer_email", e.target.value)}
+                        placeholder="ap@client.com"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="cb-cust-phone" className={labelClass}>Phone (optional)</label>
+                      <input
+                        id="cb-cust-phone"
+                        type="tel"
+                        className={inputClass}
+                        maxLength={64}
+                        value={form.customer_phone}
+                        onChange={(e) => setField("customer_phone", e.target.value)}
+                        placeholder="+880 1XXX-XXXXXX"
+                      />
+                    </div>
+                  </div>
                   <div>
-                    <label htmlFor="cb-cust-d" className={labelClass}>Customer details (optional)</label>
+                    <label htmlFor="cb-cust-d" className={labelClass}>Address / details (optional)</label>
                     <textarea
                       id="cb-cust-d"
                       rows={3}
@@ -750,7 +846,7 @@ export function InvoiceBuilder() {
                       className={textareaClass}
                       value={form.customer_details}
                       onChange={(e) => setField("customer_details", e.target.value)}
-                      placeholder={"Address\nBilling email"}
+                      placeholder={"Street address\nCity, ZIP / Country"}
                     />
                   </div>
                 </div>
@@ -772,7 +868,7 @@ export function InvoiceBuilder() {
                     <option value="">+ From catalog ({catalogItems.length})…</option>
                     {catalogItems.map((it) => (
                       <option key={it.id} value={it.id}>
-                        {it.description} ({it.currency ?? form.currency} {it.unit_price})
+                        {it.description} ({it.currency ?? effectiveCurrency} {it.unit_price})
                       </option>
                     ))}
                   </select>
@@ -904,15 +1000,15 @@ export function InvoiceBuilder() {
                 <dl className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
                   <div>
                     <dt className="text-xs text-ink-400">Subtotal</dt>
-                    <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.subtotal)}</dd>
+                    <dd className="num font-medium text-ink-800">{effectiveCurrency} {groupDigits(totals.subtotal)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-ink-400">Tax</dt>
-                    <dd className="num font-medium text-ink-800">{form.currency} {groupDigits(totals.tax)}</dd>
+                    <dd className="num font-medium text-ink-800">{effectiveCurrency} {groupDigits(totals.tax)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-ink-400">Total</dt>
-                    <dd className="num font-display text-lg font-bold text-ember-600">{form.currency} {groupDigits(totals.total)}</dd>
+                    <dd className="num font-display text-lg font-bold text-ember-600">{effectiveCurrency} {groupDigits(totals.total)}</dd>
                   </div>
                 </dl>
               </div>
@@ -932,8 +1028,8 @@ export function InvoiceBuilder() {
             </Card>
           </div>
 
-          {/* Sticky action bar */}
-          <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-white/95 p-3 shadow-[var(--shadow-raised)] backdrop-blur lg:bottom-4">
+          {/* Sticky action bar docked flush to the bottom edge */}
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded-t-lg rounded-b-none border border-b-0 border-line bg-white px-3.5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(28_28_28/0.16)]">
             <button type="button" onClick={() => printInvoiceHtml(compiledHtml)} className={buttonClass("ghost")}>
               <Icon name="printer" size={16} />
               Print

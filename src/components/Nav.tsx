@@ -191,7 +191,6 @@ function SearchShortcutLink({ onNavigate }: { onNavigate?: () => void }) {
     >
       <Icon name="search" size={15} className={active ? "text-ember-600" : undefined} />
       <span className="flex-1">Search invoices</span>
-      <kbd className="rounded border border-line bg-paper px-1.5 font-sans text-xs font-semibold text-ink-400">/</kbd>
     </Link>
   );
 }
@@ -219,19 +218,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Icon name="search" size={15} />
               <span className="flex-1">Search invoices</span>
-              <kbd className="rounded border border-line bg-paper px-1.5 font-sans text-xs font-semibold text-ink-400">/</kbd>
             </Link>
           }
         >
           <SearchShortcutLink onNavigate={onNavigate} />
         </Suspense>
-        <Link
-          href="/#upload"
-          onClick={onNavigate}
-          className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-ink-900 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-ink-800"
-        >
-          <Icon name="plus" size={15} /> New upload
-        </Link>
       </div>
 
       {/* Navigation */}

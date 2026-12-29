@@ -280,7 +280,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
           aria-selected={t.id === value}
           onClick={() => onChange(t.id)}
           className={cx(
-            "shrink-0 border-b-2 pb-2.5 pt-1 text-sm font-semibold transition-colors",
+            "shrink-0 rounded-t-md border-b-2 pb-2.5 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember-500/40",
             t.id === value ? "border-ember-500 text-ink-900" : "border-transparent text-ink-400 hover:text-ink-700",
           )}
         >

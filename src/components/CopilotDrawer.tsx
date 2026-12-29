@@ -195,7 +195,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
         aria-label="Open Ask DocDesk AI"
         aria-expanded={isOpen}
         className={cx(
-          "print-hidden group fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-30 flex items-center gap-2.5 rounded-[14px] border border-line-strong bg-white p-2 text-ink-900 shadow-[0_10px_28px_-6px_rgb(28_28_28/0.2),0_2px_6px_rgb(28_28_28/0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-ember-300 hover:shadow-[0_14px_32px_-6px_rgb(74_56_245/0.25)] active:translate-y-0 sm:pl-2 sm:pr-3",
+          "print-hidden group fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-30 flex items-center gap-2.5 rounded-[14px] border border-line-strong bg-white p-2 text-ink-900 shadow-[0_10px_28px_-6px_rgb(28_28_28/0.2),0_2px_6px_rgb(28_28_28/0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-ember-300 hover:shadow-[0_14px_32px_-6px_rgb(74_56_245/0.25)] active:translate-y-0 sm:pl-2 sm:pr-3.5",
           isOpen && "pointer-events-none translate-y-2 scale-95 opacity-0",
         )}
       >
@@ -209,9 +209,6 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
         <span className="hidden text-[13px] font-semibold leading-none tracking-tight text-ink-900 sm:inline">
           Ask AI
         </span>
-        <kbd className="hidden rounded-md border border-line bg-paper px-1.5 py-1 font-sans text-[11px] font-semibold leading-none text-ink-400 sm:inline-flex sm:items-center">
-          Ctrl K
-        </kbd>
       </button>
       <div inert={!isOpen}>
         <div

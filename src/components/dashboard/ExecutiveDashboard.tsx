@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { api, errorMessage, type AnalyticsOut } from "@/lib/api";
+import { getCurrencyMeta, getDashboardDefaultCurrency, subscribeDefaultCurrency } from "@/lib/currencies";
 import { cx, formatDate, formatMs, groupDigits } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
-import { useCopilot } from "@/components/CopilotDrawer";
+import { CurrencyPicker } from "@/components/CurrencyPicker";
 import { Icon, type IconName } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import {
@@ -15,7 +16,6 @@ import {
   EmptyState,
   ErrorBox,
   FilterTabs,
-  inputClass,
   Money,
   PageHeader,
   RelativeTime,
@@ -319,7 +319,8 @@ interface DonutSlice {
 
 function BreakdownRing({ slices, centerLabel }: { slices: DonutSlice[]; centerLabel: string }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const total = slices.reduce((acc, s) => acc + s.value, 0);
+  const activeSlices = slices.filter((s) => s.value > 0);
+  const total = activeSlices.reduce((acc, s) => acc + s.value, 0);
   if (total === 0) {
     return (
       <EmptyState icon="layers" compact title="No records yet">
@@ -327,70 +328,121 @@ function BreakdownRing({ slices, centerLabel }: { slices: DonutSlice[]; centerLa
       </EmptyState>
     );
   }
-  const r = 52;
+  const r = 58;
   const circ = 2 * Math.PI * r;
-  const segments = slices
-    .filter((s) => s.value > 0)
-    .reduce<{ slice: DonutSlice; dash: number; offset: number }[]>((acc, slice) => {
-      const dash = (slice.value / total) * circ;
-      const prevEnd = acc.length > 0 ? acc[acc.length - 1].offset + acc[acc.length - 1].dash : 0;
-      acc.push({ slice, dash, offset: prevEnd });
-      return acc;
-    }, []);
+  const isSingle = activeSlices.length === 1;
+  const segments = activeSlices.reduce<
+    { slice: DonutSlice; arcLen: number; startOffset: number; endOffset: number }[]
+  >((acc, slice) => {
+    const rawDash = (slice.value / total) * circ;
+    const prevEnd = acc.length > 0 ? acc[acc.length - 1].endOffset : 0;
+    const capGap = isSingle ? 0 : Math.min(16, rawDash * 0.45);
+    const arcLen = isSingle ? circ : Math.max(2, rawDash - capGap);
+    const startOffset = isSingle ? 0 : prevEnd + capGap / 2;
+    acc.push({ slice, arcLen, startOffset, endOffset: prevEnd + rawDash });
+    return acc;
+  }, []);
 
   const active = hovered !== null && segments[hovered] ? segments[hovered].slice : null;
+  const centerPct = active ? Math.round((active.value / total) * 100) : 100;
 
   return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
-      <div className="relative grid h-[148px] w-[148px] shrink-0 place-items-center">
-        <svg viewBox="0 0 132 132" className="h-[148px] w-[148px] -rotate-90" role="img" aria-label={centerLabel}>
-          <circle cx="66" cy="66" r={r} fill="none" strokeWidth="14" className="stroke-ink-100" />
-          {segments.map(({ slice, dash, offset }, idx) => (
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+      <div className="relative grid h-[168px] w-[168px] shrink-0 place-items-center">
+        <svg
+          viewBox="0 0 160 160"
+          className="h-[168px] w-[168px] -rotate-90 overflow-visible"
+          role="img"
+          aria-label={centerLabel}
+        >
+          <circle cx="80" cy="80" r={r} fill="none" strokeWidth="12" className="stroke-ink-100/90" />
+          <circle
+            cx="80"
+            cy="80"
+            r={44}
+            fill="none"
+            strokeWidth="1"
+            strokeDasharray="2 5"
+            className="stroke-ink-200/80"
+          />
+          {segments.map(({ slice, arcLen, startOffset }, idx) => (
             <circle
               key={slice.label}
-              cx="66"
-              cy="66"
+              cx="80"
+              cy="80"
               r={r}
               fill="none"
               stroke={slice.color}
-              strokeWidth={hovered === idx ? 18 : 14}
-              strokeDasharray={`${Math.max(2, dash - 2)} ${circ}`}
-              strokeDashoffset={-offset}
-              className="cursor-pointer transition-all duration-150"
+              strokeLinecap="round"
+              strokeWidth={hovered === idx ? 15.5 : 12}
+              strokeDasharray={`${arcLen} ${circ}`}
+              strokeDashoffset={-startOffset}
+              style={
+                {
+                  "--ring-start": `${arcLen}`,
+                  "--ring-end": `${-startOffset}`,
+                  animationDelay: `${idx * 65}ms`,
+                  filter: hovered === idx ? `drop-shadow(0 3px 8px ${slice.color}40)` : undefined,
+                } as CSSProperties
+              }
+              className={cx(
+                "ring-arc-anim cursor-pointer transition-[stroke-width,opacity,filter] duration-200 ease-out",
+                hovered !== null && hovered !== idx && "opacity-30",
+              )}
               onMouseEnter={() => setHovered(idx)}
               onMouseLeave={() => setHovered(null)}
             />
           ))}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="num font-display text-2xl font-bold text-ink-900">{active ? active.value : total}</span>
-          <span className="max-w-24 truncate text-[11px] font-medium text-ink-400">
+          <span className="num font-display text-[1.75rem] font-bold leading-none text-ink-900 transition-all duration-150">
+            {active ? active.value : total}
+          </span>
+          <span className="mt-1 max-w-[96px] truncate text-[11px] font-medium text-ink-400">
             {active ? active.label : centerLabel}
+          </span>
+          <span className="num mt-1 rounded-full bg-ink-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-600 ring-1 ring-inset ring-line">
+            {centerPct}%
           </span>
         </div>
       </div>
 
-      <ul className="w-full min-w-0 flex-1 space-y-1.5 text-sm">
+      <ul className="w-full min-w-0 flex-1 space-y-2 text-sm">
         {segments.map(({ slice }, idx) => {
           const pct = Math.round((slice.value / total) * 100);
+          const isHovered = hovered === idx;
           return (
             <li
               key={slice.label}
               onMouseEnter={() => setHovered(idx)}
               onMouseLeave={() => setHovered(null)}
               className={cx(
-                "flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 transition-colors",
-                hovered === idx ? "border-line-strong bg-ink-50" : "border-transparent hover:bg-ink-50/70",
+                "cursor-pointer rounded-md border px-2.5 py-2 transition-all duration-150",
+                isHovered
+                  ? "border-line-strong bg-ink-50"
+                  : "border-transparent hover:bg-ink-50/70",
+                hovered !== null && !isHovered && "opacity-55",
               )}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: slice.color }} />
-                <span className="truncate text-[13px] font-medium text-ink-700">{slice.label}</span>
-              </span>
-              <span className="num shrink-0 font-mono text-xs text-ink-500">
-                <span className="font-semibold text-ink-900">{slice.value}</span>
-                <span className="ml-1.5 text-ink-400">{pct}%</span>
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: slice.color }}
+                  />
+                  <span className="truncate text-[13px] font-medium text-ink-700">{slice.label}</span>
+                </span>
+                <span className="num shrink-0 font-mono text-xs text-ink-500">
+                  <span className="font-semibold text-ink-900">{slice.value}</span>
+                  <span className="ml-1.5 text-ink-400">{pct}%</span>
+                </span>
+              </div>
+              <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded-full bg-ink-100">
+                <div
+                  className="h-full rounded-full transition-[width,opacity] duration-500 ease-out"
+                  style={{ width: `${pct}%`, backgroundColor: slice.color }}
+                />
+              </div>
             </li>
           );
         })}
@@ -431,10 +483,17 @@ const ACTIVITY_META: Record<string, { icon: IconName; cls: string }> = {
 // ------------------------------------------------------------------ main dashboard
 export function ExecutiveDashboard() {
   const { notify } = useToast();
-  const copilot = useCopilot();
+  const defaultCurrency = useSyncExternalStore(
+    subscribeDefaultCurrency,
+    getDashboardDefaultCurrency,
+    () => "BDT",
+  );
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [currency, setCurrency] = useState("");
+  const [datePreset, setDatePreset] = useState<"all" | "30d" | "90d" | "ytd" | "custom">("all");
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
+  const currency = pickedCurrency ?? defaultCurrency;
+  const setCurrency = (code: string) => setPickedCurrency(code);
   const [chartType, setChartType] = useState<"area" | "bar">("bar");
   const [donutTab, setDonutTab] = useState<"status" | "types" | "roles" | "methods">("status");
   const [leaderTab, setLeaderTab] = useState<"suppliers" | "customers">("suppliers");
@@ -468,8 +527,18 @@ export function ExecutiveDashboard() {
   }
 
   const data = res.data;
-  const activeCur = data?.active_currency;
+  const activeCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const t of data?.totals_by_currency ?? []) {
+      map[t.currency.toUpperCase()] = t.invoice_count;
+    }
+    return map;
+  }, [data]);
+
+  const activeCur = currency || data?.active_currency || defaultCurrency;
+  const activeCurMeta = getCurrencyMeta(activeCur);
   const activeTotal = data?.totals_by_currency.find((t) => t.currency === activeCur);
+  const otherTotals = (data?.totals_by_currency ?? []).filter((t) => t.currency !== activeCur);
   const vs = data?.verification_stats;
   const ds = data?.directory_stats;
 
@@ -528,20 +597,13 @@ export function ExecutiveDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Editorial Header */}
+      {/* Clean Minimal Header */}
       <PageHeader
         eyebrow="Overview"
         title="Dashboard"
-        description="Real-time financial spend, AI extraction accuracy, AP verification status, and activity across your workspace."
+        description="Financial spend, AI extraction accuracy, and AP verification across your workspace."
         actions={
           <>
-            <button
-              type="button"
-              className={buttonClass("secondary", "sm")}
-              onClick={() => copilot.open("Give me a concise executive summary of spend, top suppliers, and flagged invoices.")}
-            >
-              <Icon name="sparkles" size={14} className="text-ember-600" /> Ask AI
-            </button>
             <button
               type="button"
               className={buttonClass("secondary", "sm")}
@@ -568,53 +630,94 @@ export function ExecutiveDashboard() {
         }
       />
 
-      {/* Slim Control Strip */}
-      <div className="dash-enter flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
-        <Segmented<string>
-          size="sm"
-          label="Currency filter"
-          value={currency}
-          onChange={setCurrency}
-          options={[
-            { id: "", label: "All currencies" },
-            ...(data?.available_currencies ?? []).map((c) => ({ id: c, label: c })),
-          ]}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            aria-label="Date from"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className={cx(inputClass, "h-8 w-36 text-xs")}
+      {/* Sleek Borderless Filter Strip */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CurrencyPicker
+            size="sm"
+            allowAll
+            ariaLabel="Filter currency"
+            value={currency}
+            onChange={setCurrency}
+            activeCounts={activeCounts}
           />
-          <span className="text-xs text-ink-400">→</span>
-          <input
-            type="date"
-            aria-label="Date to"
-            min={dateFrom || undefined}
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className={cx(inputClass, "h-8 w-36 text-xs")}
+          <Segmented<"all" | "30d" | "90d" | "ytd" | "custom">
+            size="sm"
+            label="Date range preset"
+            value={datePreset}
+            onChange={(preset) => {
+              setDatePreset(preset);
+              const iso = (d: Date) => d.toISOString().slice(0, 10);
+              const today = new Date();
+              if (preset === "all") {
+                setDateFrom("");
+                setDateTo("");
+              } else if (preset === "30d") {
+                const s = new Date(today);
+                s.setDate(s.getDate() - 30);
+                setDateFrom(iso(s));
+                setDateTo(iso(today));
+              } else if (preset === "90d") {
+                const s = new Date(today);
+                s.setDate(s.getDate() - 90);
+                setDateFrom(iso(s));
+                setDateTo(iso(today));
+              } else if (preset === "ytd") {
+                setDateFrom(`${today.getFullYear()}-01-01`);
+                setDateTo(iso(today));
+              }
+            }}
+            options={[
+              { id: "all", label: "All time" },
+              { id: "30d", label: "30D" },
+              { id: "90d", label: "90D" },
+              { id: "ytd", label: "YTD" },
+              { id: "custom", label: "Custom" },
+            ]}
           />
-          {(dateFrom || dateTo || currency) && (
+          {datePreset === "custom" && (
+            <div className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 text-xs transition focus-within:border-ember-500 focus-within:ring-2 focus-within:ring-ember-500/15">
+              <input
+                type="date"
+                aria-label="Date from"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-[116px] bg-transparent font-mono text-xs text-ink-800 outline-none"
+              />
+              <span aria-hidden className="text-ink-300">–</span>
+              <input
+                type="date"
+                aria-label="Date to"
+                min={dateFrom || undefined}
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-[116px] bg-transparent font-mono text-xs text-ink-800 outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(dateFrom || dateTo || currency !== defaultCurrency) && (
             <button
               type="button"
-              className={buttonClass("ghost", "sm")}
+              className="text-xs font-medium text-ink-500 transition hover:text-ink-900"
               onClick={() => {
                 setDateFrom("");
                 setDateTo("");
-                setCurrency("");
+                setDatePreset("all");
+                setPickedCurrency(null);
               }}
             >
-              <Icon name="x" size={14} /> Reset
+              Reset filters
             </button>
           )}
           <button
             type="button"
             onClick={res.reload}
             aria-label="Refresh dashboard"
-            className={buttonClass("ghost", "sm")}
+            title="Refresh dashboard"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-line-strong bg-white text-ink-600 transition hover:bg-ink-50 hover:text-ink-900"
           >
             <Icon name="refresh" size={14} />
           </button>
@@ -642,25 +745,49 @@ export function ExecutiveDashboard() {
                   <p className="num mt-1.5 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
                     {activeTotal ? (
                       <>
+                        <span className="mr-1 text-2xl font-semibold text-ink-400 sm:text-3xl">{activeCurMeta.symbol}</span>
                         {groupDigits(activeTotal.total)}
                         <span className="ml-2 text-lg font-medium text-ink-400">{activeTotal.currency}</span>
                       </>
                     ) : (
-                      <span className="text-ink-300">—</span>
+                      <>
+                        <span className="mr-1 text-2xl font-semibold text-ink-300 sm:text-3xl">{activeCurMeta.symbol}</span>
+                        0.00
+                        <span className="ml-2 text-lg font-medium text-ink-400">{activeCur}</span>
+                      </>
                     )}
                   </p>
-                  {activeTotal && (
+                  {activeTotal ? (
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
                       <span>Subtotal <strong className="num font-semibold text-ink-800">{groupDigits(activeTotal.subtotal)}</strong></span>
                       <span aria-hidden className="text-ink-200">|</span>
                       <span>Tax <strong className="num font-semibold text-ink-800">{groupDigits(activeTotal.tax)}</strong></span>
-                      {(data.totals_by_currency ?? []).slice(1).map((t) => (
-                        <span key={t.currency} className="num rounded bg-ink-50 px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-inset ring-line">
-                          + {t.currency} {groupDigits(t.total)}
-                        </span>
+                      {otherTotals.map((t) => (
+                        <button
+                          key={t.currency}
+                          type="button"
+                          onClick={() => setCurrency(t.currency)}
+                          className="num rounded bg-ink-50 px-1.5 py-0.5 font-medium text-ink-700 ring-1 ring-inset ring-line transition hover:border-ember-300 hover:bg-ember-50 hover:text-ember-800"
+                        >
+                          Switch: {t.currency} {groupDigits(t.total)}
+                        </button>
                       ))}
                     </p>
-                  )}
+                  ) : otherTotals.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-500">
+                      <span>No {activeCur} invoices yet. Switch to:</span>
+                      {otherTotals.map((t) => (
+                        <button
+                          key={t.currency}
+                          type="button"
+                          onClick={() => setCurrency(t.currency)}
+                          className="num rounded-md border border-line bg-ink-50 px-2 py-0.5 font-semibold text-ink-800 transition hover:border-ember-300 hover:bg-ember-50 hover:text-ember-800"
+                        >
+                          {t.currency} {groupDigits(t.total)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
 
                 <Segmented<"bar" | "area">
@@ -800,9 +927,6 @@ export function ExecutiveDashboard() {
                   <div className="flex flex-wrap justify-center gap-2">
                     <Link href="/#upload" className={buttonClass("primary", "sm")}>Upload invoices</Link>
                     <Link href="/create" className={buttonClass("secondary", "sm")}>Create invoice</Link>
-                    <button type="button" className={buttonClass("secondary", "sm")} onClick={() => copilot.open()}>
-                      <Icon name="sparkles" size={14} /> Ask AI
-                    </button>
                   </div>
                 }
               >
@@ -832,7 +956,7 @@ export function ExecutiveDashboard() {
                       ]}
                     />
                   </div>
-                  <BreakdownRing slices={donutSlices.slices} centerLabel={donutSlices.center} />
+                  <BreakdownRing key={donutTab} slices={donutSlices.slices} centerLabel={donutSlices.center} />
                 </Card>
 
                 {/* Vendor / Client Concentration (4 cols) */}

@@ -84,14 +84,17 @@ export function Icon({ name, size = 18, className, ...rest }: { name: IconName; 
   );
 }
 
-/** Brand mark: a page with a folded corner and an indigo check — "documents, verified". */
+/** Brand mark: Swiss geometric split-"D" monogram — architectural obsidian tile, electric indigo pillar, crisp white arch. */
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden focusable="false">
-      <rect width="32" height="32" rx="8" fill="#1c1c1c" />
-      <path d="M10 7.5h8.2l4.3 4.3V23a1.5 1.5 0 0 1-1.5 1.5H10A1.5 1.5 0 0 1 8.5 23V9A1.5 1.5 0 0 1 10 7.5z" fill="#fff" />
-      <path d="M18.2 7.5v3.3c0 .55.45 1 1 1h3.3" fill="#dbdbdb" />
-      <path d="M11.8 17.2l2.4 2.4 4.6-5" fill="none" stroke="#4a38f5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect width="32" height="32" rx="7.5" fill="#141416" />
+      <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+      <rect x="7.5" y="7.5" width="4" height="17" rx="1.3" fill="#4a38f5" />
+      <path
+        d="M14 7.5H17.4C22.3 7.5 25.5 10.9 25.5 16C25.5 21.1 22.3 24.5 17.4 24.5H14V20.6H17.1C19.9 20.6 21.6 18.8 21.6 16C21.6 13.2 19.9 11.4 17.1 11.4H14Z"
+        fill="#ffffff"
+      />
     </svg>
   );
 }

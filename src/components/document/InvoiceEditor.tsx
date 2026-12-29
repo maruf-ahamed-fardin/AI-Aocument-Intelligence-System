@@ -451,8 +451,8 @@ export function InvoiceEditor({
         </div>
       </fieldset>
 
-      {/* Actions: stay in view while scrolling through a long invoice */}
-      <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-10 rounded-lg lg:bottom-4 border border-line bg-white/95 p-3.5 shadow-[var(--shadow-raised)] backdrop-blur">
+      {/* Actions: docked flush to the bottom edge while scrolling through a long invoice */}
+      <div className="sticky bottom-0 z-10 rounded-t-lg rounded-b-none border border-b-0 border-line bg-white px-3.5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(28_28_28/0.16)]">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative w-full sm:w-auto sm:min-w-40 sm:max-w-56 sm:flex-1">
             <label htmlFor={`${idp}-reviewer`} className="sr-only">Your name (optional)</label>

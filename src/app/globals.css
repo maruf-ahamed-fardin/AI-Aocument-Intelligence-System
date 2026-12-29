@@ -142,13 +142,9 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-200) transparent;
-  }
   .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 4px;
+    height: 4px;
   }
   .scrollbar-thin::-webkit-scrollbar-track {
     background: transparent;
@@ -157,7 +153,7 @@
     background-color: var(--color-ink-200);
     border-radius: 9999px;
   }
-  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb {
     background-color: var(--color-ink-300);
   }
   .scrollbar-thin::-webkit-scrollbar-button {
@@ -167,6 +163,12 @@
   }
   .scrollbar-thin::-webkit-scrollbar-corner {
     background: transparent;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .scrollbar-thin {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-ink-200) transparent;
+    }
   }
 }
 
@@ -223,7 +225,7 @@
   }
 }
 .dash-enter {
-  animation: dash-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dash-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes bar-rise {
@@ -251,6 +253,20 @@
 .chart-line-anim {
   stroke-dasharray: 1000;
   animation: line-draw 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ring-sweep {
+  from {
+    stroke-dashoffset: var(--ring-start);
+    opacity: 0.25;
+  }
+  to {
+    stroke-dashoffset: var(--ring-end);
+    opacity: 1;
+  }
+}
+.ring-arc-anim {
+  animation: ring-sweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Dark theme overrides */
