@@ -22,6 +22,7 @@ const LINKS: NavLink[] = [
   { href: "/dashboard", label: "Dashboard", short: "Dashboard", icon: "barChart" },
   { href: "/", label: "Documents", short: "Documents", icon: "inbox" },
   { href: "/cross-verify", label: "Cross-verify", short: "Compare", icon: "compare" },
+  { href: "/reports", label: "Tax Reports", short: "Reports", icon: "fileSpreadsheet" },
   { href: "/create", label: "Create invoice", short: "Create", icon: "filePlus" },
   { href: "/settings", label: "Settings & Security", short: "Settings", icon: "shield" },
 ];

@@ -487,6 +487,94 @@ export interface ActivityItemOut {
   created_at: string;
 }
 
+export interface AnomalyItemOut {
+  id: string;
+  kind: "duplicate" | "near_duplicate" | "price_spike" | string;
+  severity: "error" | "warning";
+  document_id: string;
+  invoice_id: string;
+  filename: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supplier_name: string | null;
+  currency: string | null;
+  amount: Money;
+  baseline_amount: Money | null;
+  delta_pct: number | null;
+  related_document_id: string | null;
+  related_invoice_number: string | null;
+  item_description: string | null;
+  message: string;
+}
+
+export interface AnomaliesOut {
+  total_count: number;
+  near_duplicate_count: number;
+  price_spike_count: number;
+  items: AnomalyItemOut[];
+}
+
+export interface TaxCurrencySummaryOut {
+  currency: string;
+  invoice_count: number;
+  taxed_invoice_count: number;
+  subtotal: Money;
+  tax: Money;
+  total: Money;
+  effective_tax_rate_pct: string;
+}
+
+export interface TaxSupplierRowOut {
+  supplier_name: string;
+  invoice_count: number;
+  subtotal: Money;
+  tax: Money;
+  total: Money;
+  effective_tax_rate_pct: string;
+}
+
+export interface TaxMonthRowOut {
+  month: string;
+  invoice_count: number;
+  subtotal: Money;
+  tax: Money;
+  total: Money;
+  effective_tax_rate_pct: string;
+}
+
+export interface TaxInvoiceRowOut {
+  id: string;
+  document_id: string;
+  filename: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supplier_name: string;
+  currency: string;
+  subtotal: Money;
+  tax: Money;
+  total: Money;
+  effective_tax_rate_pct: string;
+  status: InvoiceStatus;
+  payment_status: PaymentStatus;
+}
+
+export interface TaxSummaryOut {
+  date_from: string | null;
+  date_to: string | null;
+  available_currencies: string[];
+  active_currency: string;
+  invoice_count: number;
+  taxed_invoice_count: number;
+  subtotal: Money;
+  tax: Money;
+  total: Money;
+  effective_tax_rate_pct: string;
+  by_currency: TaxCurrencySummaryOut[];
+  by_supplier: TaxSupplierRowOut[];
+  by_month: TaxMonthRowOut[];
+  invoices: TaxInvoiceRowOut[];
+}
+
 export interface AnalyticsOut {
   available_currencies: string[];
   active_currency: string | null;
@@ -1047,6 +1135,35 @@ export const api = {
     return (await res.json()) as PublicInvoiceOut;
   },
   sharedPdfUrl: (token: string) => buildUrl(`/api/share/${encodeURIComponent(token)}/pdf`),
+
+  // Fraud Guard & Monthly Tax/VAT Reports
+  anomalies: (params: { currency?: string; date_from?: string; date_to?: string } = {}) =>
+    request<AnomaliesOut>("GET", "/api/anomalies", { query: params }),
+  taxSummary: (params: { currency?: string; date_from?: string; date_to?: string } = {}) =>
+    request<TaxSummaryOut>("GET", "/api/reports/tax-summary", { query: params }),
+  async exportTaxSummary(
+    format: "pdf" | "xlsx",
+    params: { currency?: string; date_from?: string; date_to?: string } = {},
+  ): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    const url = buildUrl("/api/reports/tax-summary/export", { format, ...params });
+    try {
+      res = await fetch(url, {
+        headers: headers(),
+        credentials: "include",
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`);
+    }
+    if (!res.ok) throw await parseError(res);
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^";]+)"?/i);
+    return {
+      blob: await res.blob(),
+      filename: match ? match[1] : `docdesk-tax-summary.${format}`,
+    };
+  },
 };
 
 export const isActiveStatus = (s: DocStatus) => s === "queued" || s === "processing";

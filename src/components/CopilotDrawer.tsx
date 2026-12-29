@@ -140,7 +140,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [loading, messages],
+    [loading, messages, setError, setInput, setMessages, setLoading],
   );
 
   const open = useCallback(

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { api, errorMessage, type AnalyticsOut } from "@/lib/api";
+import { api, errorMessage, type AnalyticsOut, type AnomaliesOut } from "@/lib/api";
 import { getCurrencyMeta, getDashboardDefaultCurrency, subscribeDefaultCurrency } from "@/lib/currencies";
 import { cx, formatDate, formatMs, groupDigits } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -512,6 +512,16 @@ export function ExecutiveDashboard() {
       currency: currency || undefined,
     }),
   );
+  const anomaliesRes = useApi<AnomaliesOut>(
+    `anomalies:${key}`,
+    () =>
+      api.anomalies({
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+        currency: currency || undefined,
+      }),
+    30000,
+  );
 
   async function handleExport(format: "csv" | "xlsx") {
     setExporting(format);
@@ -624,6 +634,9 @@ export function ExecutiveDashboard() {
             >
               <Icon name="fileSpreadsheet" size={14} /> {exporting === "xlsx" ? "Exporting…" : "Excel"}
             </button>
+            <Link href="/reports" className={buttonClass("secondary", "sm")}>
+              <Icon name="fileSpreadsheet" size={14} /> Tax Report
+            </Link>
             <Link href="/#upload" className={buttonClass("primary", "sm")}>
               <Icon name="plus" size={14} /> Upload
             </Link>
@@ -762,6 +775,94 @@ export function ExecutiveDashboard() {
 
       {data && (
         <>
+          {(data.payment_stats?.overdue_count ?? 0) > 0 && (
+            <div className="dash-enter flex flex-col gap-2.5 rounded-[var(--radius-card)] border border-red-200 bg-red-50/70 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex items-center gap-2.5 text-red-900">
+                <Icon name="alert" size={17} className="shrink-0 text-red-600" />
+                <span>
+                  <strong className="num font-bold">{data.payment_stats!.overdue_count} overdue</strong>{" "}
+                  invoice{data.payment_stats!.overdue_count === 1 ? "" : "s"}
+                  {data.payment_stats!.overdue_total && data.payment_stats!.overdue_total !== "0.00" && (
+                    <> · <strong className="num">{activeCur} {groupDigits(data.payment_stats!.overdue_total)}</strong> past due</>
+                  )}
+                </span>
+              </div>
+              <Link href="/#upload" className="text-xs font-semibold text-red-800 underline underline-offset-2 hover:no-underline">
+                Review invoices
+              </Link>
+            </div>
+          )}
+
+          {(anomaliesRes.data?.total_count ?? 0) > 0 && (
+            <section
+              id="fraud-guard"
+              aria-label="Fraud Guard Alerts"
+              className="dash-enter overflow-hidden rounded-[var(--radius-card)] border border-amber-200 bg-white"
+            >
+              <div className="flex flex-col gap-2 border-b border-amber-200/80 bg-amber-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="flex items-center gap-2.5 text-sm text-amber-950">
+                  <Icon name="shield" size={17} className="shrink-0 text-amber-700" />
+                  <span>
+                    <strong className="font-bold">Fraud Guard</strong> ·{" "}
+                    <span className="num font-semibold">{anomaliesRes.data!.total_count}</span> alert
+                    {anomaliesRes.data!.total_count === 1 ? "" : "s"} detected
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                  {anomaliesRes.data!.near_duplicate_count > 0 && (
+                    <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 ring-1 ring-inset ring-amber-300">
+                      {anomaliesRes.data!.near_duplicate_count} duplicate / near-dup
+                    </span>
+                  )}
+                  {anomaliesRes.data!.price_spike_count > 0 && (
+                    <span className="rounded bg-red-50 px-2 py-0.5 text-red-800 ring-1 ring-inset ring-red-200">
+                      {anomaliesRes.data!.price_spike_count} price spike{anomaliesRes.data!.price_spike_count === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <ul className="divide-y divide-line">
+                {anomaliesRes.data!.items.slice(0, 4).map((item) => (
+                  <li key={item.id} className="transition-colors hover:bg-paper/60">
+                    <Link
+                      href={`/documents/${item.document_id}`}
+                      className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cx(
+                              "rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset",
+                              item.severity === "error"
+                                ? "bg-red-50 text-red-800 ring-red-200"
+                                : "bg-amber-50 text-amber-900 ring-amber-200",
+                            )}
+                          >
+                            {item.kind === "price_spike"
+                              ? `+${item.delta_pct ?? 0}% Spike`
+                              : item.kind === "duplicate"
+                                ? "Duplicate"
+                                : "Near-Duplicate"}
+                          </span>
+                          <span className="truncate text-xs font-semibold text-ink-900">
+                            {item.supplier_name || item.filename}
+                          </span>
+                          {item.invoice_number && (
+                            <span className="font-mono text-[11px] text-ink-400">#{item.invoice_number}</span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-ink-600">{item.message}</p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-ember-600">
+                        Inspect <Icon name="chevronRight" size={14} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Section 1 — Unified Architectural Spend Cockpit */}
           <section
             className="dash-enter overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)] lg:grid lg:grid-cols-[minmax(0,1.65fr)_minmax(290px,1fr)]"
@@ -795,6 +896,14 @@ export function ExecutiveDashboard() {
                       <span>Subtotal <strong className="num font-semibold text-ink-800">{groupDigits(activeTotal.subtotal)}</strong></span>
                       <span aria-hidden className="text-ink-200">|</span>
                       <span>Tax <strong className="num font-semibold text-ink-800">{groupDigits(activeTotal.tax)}</strong></span>
+                      {data.payment_stats && (
+                        <>
+                          <span aria-hidden className="text-ink-200">|</span>
+                          <span className="text-emerald-700">Paid <strong className="num font-semibold">{groupDigits(data.payment_stats.collected_total)}</strong></span>
+                          <span aria-hidden className="text-ink-200">|</span>
+                          <span className="text-amber-700">Due <strong className="num font-semibold">{groupDigits(data.payment_stats.outstanding_total)}</strong></span>
+                        </>
+                      )}
                       {otherTotals.map((t) => (
                         <button
                           key={t.currency}
@@ -1108,6 +1217,21 @@ export function ExecutiveDashboard() {
                       </div>
                     )}
 
+                    {/* Fraud Guard compact status */}
+                    <div className="flex items-center justify-between rounded-lg border border-line bg-paper/40 px-3 py-2 text-xs">
+                      <span className="flex items-center gap-1.5 font-semibold text-ink-700">
+                        <Icon name="shield" size={13} className={(anomaliesRes.data?.total_count ?? 0) > 0 ? "text-amber-600" : "text-emerald-600"} />
+                        Fraud Guard
+                      </span>
+                      {(anomaliesRes.data?.total_count ?? 0) > 0 ? (
+                        <a href="#fraud-guard" className="num font-semibold text-amber-700 hover:underline">
+                          {anomaliesRes.data!.total_count} alert{anomaliesRes.data!.total_count === 1 ? "" : "s"}
+                        </a>
+                      ) : (
+                        <span className="font-medium text-emerald-700">Clean</span>
+                      )}
+                    </div>
+
                     {/* Compact timeline */}
                     <div className="border-t border-line pt-3">
                       <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Recent Events</p>
@@ -1186,6 +1310,7 @@ export function ExecutiveDashboard() {
                           </p>
                           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                             <Badge value={inv.doc_role} />
+                            <Badge value={inv.payment_status ?? "unpaid"} />
                             <Badge value={inv.status} />
                             {inv.issue_count > 0 && (
                               <span className="num rounded bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
@@ -1208,7 +1333,8 @@ export function ExecutiveDashboard() {
                             <th scope="col" className="px-3 py-2.5 font-semibold">Role</th>
                             <th scope="col" className="px-3 py-2.5 font-semibold">Date</th>
                             <th scope="col" className="px-3 py-2.5 text-right font-semibold">Total</th>
-                            <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Payment</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Review</th>
                             <th scope="col" className="py-2.5 pr-5 text-right font-semibold">Issues</th>
                           </tr>
                         </thead>
@@ -1230,6 +1356,7 @@ export function ExecutiveDashboard() {
                               <td className="px-3 py-3 text-right">
                                 <Money amount={inv.total} currency={inv.currency} className="font-semibold text-ink-900" />
                               </td>
+                              <td className="px-3 py-3"><Badge value={inv.payment_status ?? "unpaid"} /></td>
                               <td className="px-3 py-3"><Badge value={inv.status} /></td>
                               <td className="num py-3 pr-5 text-right">
                                 {inv.issue_count > 0 ? (

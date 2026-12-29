@@ -132,7 +132,14 @@ function IssueSummary({ issues }: { issues: IssueOut[] }) {
               className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", i.severity === "error" ? "bg-red-500" : "bg-amber-400")}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-ink-800">{i.message}</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-ink-800">{i.message}</p>
+                {(i.code === "POSSIBLE_DUPLICATE" || i.code === "PRICE_SPIKE") && (
+                  <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-amber-900 ring-1 ring-inset ring-amber-300">
+                    <Icon name="shield" size={11} /> Fraud Guard
+                  </span>
+                )}
+              </div>
               <p className="mt-0.5 text-xs text-ink-400">
                 {i.severity === "error" ? "Error" : "Warning"}
                 {i.field && <> · {fieldLabel(i.field.replace(/\[\d+\]$/, ""))}</>}
@@ -223,6 +230,69 @@ export function InvoiceEditor({
   const [busy, setBusy] = useState<"save" | "approve" | "next" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [partialOpen, setPartialOpen] = useState(false);
+  const [partialInput, setPartialInput] = useState(inv.amount_paid ?? "");
+  const [dueInput, setDueInput] = useState(inv.due_date ?? "");
+  const [shareBusy, setShareBusy] = useState(false);
+
+  async function updatePayment(patch: {
+    payment_status?: "unpaid" | "partial" | "paid";
+    amount_paid?: string | null;
+    due_date?: string | null;
+  }) {
+    setPayBusy(true);
+    try {
+      const updated = await api.updateInvoicePayment(inv.id, patch);
+      setInv(updated);
+      setDueInput(updated.due_date ?? "");
+      setPartialInput(updated.amount_paid ?? "");
+      setPartialOpen(false);
+      onSaved(updated);
+      notify(`Payment updated: ${updated.payment_status ?? "unpaid"}.`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setPayBusy(false);
+    }
+  }
+
+  async function createShare() {
+    setShareBusy(true);
+    try {
+      const res = await api.createShareLink(inv.id);
+      const updated = { ...inv, share_token: res.share_token };
+      setInv(updated);
+      onSaved(updated);
+      notify("Client share link created.", "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function revokeShare() {
+    setShareBusy(true);
+    try {
+      await api.revokeShareLink(inv.id);
+      const updated = { ...inv, share_token: null };
+      setInv(updated);
+      onSaved(updated);
+      notify("Share link revoked.", "info");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  const shareUrl =
+    inv.share_token && typeof window !== "undefined"
+      ? `${window.location.origin}/share/${inv.share_token}`
+      : inv.share_token
+        ? `/share/${inv.share_token}`
+        : "";
 
   const original = valuesFrom(inv);
   const changedFields = EDITABLE_FIELDS.filter((f) => values[f].trim() !== original[f]);
@@ -505,6 +575,157 @@ export function InvoiceEditor({
           </p>
         )}
       </div>
+
+      {/* Payment Lifecycle & Client Share Portal */}
+      <section className="space-y-3 rounded-lg border border-line bg-paper/40 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-ink-600">Payment &amp; Client Share</h3>
+            <Badge value={inv.payment_status ?? "unpaid"} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="text-ink-500">
+              Paid: <strong className="num font-semibold text-emerald-700">{inv.currency ?? ""} {inv.amount_paid ?? "0.00"}</strong>
+            </span>
+            {inv.balance_due !== undefined && inv.balance_due !== null && (
+              <span className="text-ink-500">
+                Due: <strong className="num font-semibold text-ink-900">{inv.currency ?? ""} {inv.balance_due}</strong>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={payBusy || inv.payment_status === "paid"}
+            onClick={() => void updatePayment({ payment_status: "paid" })}
+            className={buttonClass("success", "sm")}
+          >
+            <Icon name="check" size={14} /> Mark Paid
+          </button>
+          <button
+            type="button"
+            disabled={payBusy}
+            onClick={() => setPartialOpen((v) => !v)}
+            className={buttonClass("secondary", "sm")}
+          >
+            Partial payment
+          </button>
+          {(inv.payment_status === "paid" || inv.payment_status === "partial") && (
+            <button
+              type="button"
+              disabled={payBusy}
+              onClick={() => void updatePayment({ payment_status: "unpaid" })}
+              className={buttonClass("ghost", "sm")}
+            >
+              Mark Unpaid
+            </button>
+          )}
+          <div className="ml-auto flex items-center gap-1.5">
+            <label htmlFor={`${idp}-due`} className="text-xs font-medium text-ink-500">Due:</label>
+            <input
+              id={`${idp}-due`}
+              type="date"
+              value={dueInput}
+              onChange={(e) => setDueInput(e.target.value)}
+              className="h-8 rounded-lg border border-line-strong bg-white px-2 font-mono text-xs text-ink-800"
+            />
+            {dueInput !== (inv.due_date ?? "") && (
+              <button
+                type="button"
+                disabled={payBusy}
+                onClick={() => void updatePayment({ due_date: dueInput || "" })}
+                className={buttonClass("secondary", "sm")}
+              >
+                Save
+              </button>
+            )}
+          </div>
+        </div>
+
+        {partialOpen && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-white p-2.5">
+            <label htmlFor={`${idp}-partial`} className="text-xs font-semibold text-ink-600">Amount paid:</label>
+            <input
+              id={`${idp}-partial`}
+              inputMode="decimal"
+              value={partialInput}
+              onChange={(e) => setPartialInput(e.target.value)}
+              placeholder="0.00"
+              className="num h-8 w-32 rounded-md border border-line-strong px-2.5 text-right text-xs"
+            />
+            <button
+              type="button"
+              disabled={payBusy || !partialInput.trim()}
+              onClick={() => void updatePayment({ amount_paid: partialInput.trim() })}
+              className={buttonClass("primary", "sm")}
+            >
+              Save payment
+            </button>
+            <button type="button" onClick={() => setPartialOpen(false)} className={buttonClass("ghost", "sm")}>
+              Cancel
+            </button>
+          </div>
+        )}
+
+        <div className="border-t border-line pt-3">
+          {!inv.share_token ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-ink-500">Share a clean read-only link with your client (no login required).</p>
+              <button type="button" disabled={shareBusy} onClick={() => void createShare()} className={buttonClass("secondary", "sm")}>
+                <Icon name="external" size={14} /> {shareBusy ? "Creating…" : "Create share link"}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  readOnly
+                  aria-label="Client share link"
+                  value={shareUrl}
+                  className="h-8 min-w-[180px] flex-1 rounded-md border border-line bg-white px-2.5 font-mono text-[11px] text-ink-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(shareUrl);
+                    notify("Share link copied!", "success");
+                  }}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  Copy
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Invoice ${inv.invoice_number ?? ""}: ${shareUrl}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonClass("secondary", "sm")}
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(`Invoice ${inv.invoice_number ?? ""}`)}&body=${encodeURIComponent(`Please view and download your invoice here:\n${shareUrl}`)}`}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  Email
+                </a>
+                <a href={shareUrl} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost", "sm")}>
+                  Open
+                </a>
+                <button
+                  type="button"
+                  disabled={shareBusy}
+                  onClick={() => void revokeShare()}
+                  className={buttonClass("danger", "sm")}
+                >
+                  Revoke
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Audit trail */}
       <details className="group rounded-lg border border-line" open={inv.corrections.length > 0 && inv.corrections.length <= 5}>
