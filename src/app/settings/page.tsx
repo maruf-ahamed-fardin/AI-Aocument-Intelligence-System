@@ -9,6 +9,8 @@ import {
   type AuditLogOut,
   type UserOut,
   type UserRole,
+  type WebhookDeliveryOut,
+  type WebhookEndpointOut,
 } from "@/lib/api";
 import { cx } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -37,14 +39,38 @@ const ROLE_INFO: Record<UserRole, { label: string; desc: string }> = {
   viewer: { label: "Viewer", desc: "Read-only access to dashboards, search, invoices & PDF downloads." },
 };
 
+const WEBHOOK_EVENT_OPTIONS = [
+  { id: "invoice.processed", label: "Invoice Processed" },
+  { id: "invoice.approved", label: "Invoice Approved" },
+  { id: "invoice.paid", label: "Invoice Paid" },
+] as const;
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function SettingsPage() {
   const { notify } = useToast();
   const { user, workspace, hasUsers, isAdmin, canEdit } = useAuth();
-  const [tab, setTab] = useState<"security" | "team" | "rules" | "audit">("security");
+  const [tab, setTab] = useState<"security" | "team" | "rules" | "webhooks" | "audit">("security");
+
+  const allowWebhookRead = !hasUsers || canEdit;
+  const allowWebhookAdmin = !hasUsers || isAdmin;
 
   const members = useApi<UserOut[]>(hasUsers ? "team-members" : null, api.listTeamMembers);
   const rules = useApi<ApprovalRuleOut[]>(hasUsers ? "approval-rules" : null, api.listApprovalRules);
   const audit = useApi<AuditLogOut[]>(hasUsers && canEdit ? "audit-logs" : null, () => api.listAuditLogs(60));
+  const webhooks = useApi<WebhookEndpointOut[]>(allowWebhookRead ? "webhooks" : null, api.listWebhooks);
+  const deliveries = useApi<WebhookDeliveryOut[]>(
+    allowWebhookRead ? "webhook-deliveries" : null,
+    () => api.listWebhookDeliveries(25),
+  );
 
   // Add member form
   const [mName, setMName] = useState("");
@@ -59,6 +85,16 @@ export default function SettingsPage() {
   const [rAdminAbove, setRAdminAbove] = useState("");
   const [rZero, setRZero] = useState(true);
   const [rBusy, setRBusy] = useState(false);
+
+  // Webhooks & Accounting Sync state
+  const [wName, setWName] = useState("");
+  const [wUrl, setWUrl] = useState("");
+  const [wSecret, setWSecret] = useState("");
+  const [wEvents, setWEvents] = useState<string[]>(["invoice.processed", "invoice.approved", "invoice.paid"]);
+  const [wBusy, setWBusy] = useState(false);
+  const [newSecretBanner, setNewSecretBanner] = useState<{ name: string; secret: string } | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [exportingAcct, setExportingAcct] = useState<"quickbooks_csv" | "xero_csv" | null>(null);
 
   async function addMember(e: FormEvent) {
     e.preventDefault();
@@ -138,6 +174,103 @@ export default function SettingsPage() {
     }
   }
 
+  function toggleWebhookEvent(ev: string) {
+    setWEvents((prev) => (prev.includes(ev) ? prev.filter((x) => x !== ev) : [...prev, ev]));
+  }
+
+  async function addWebhook(e: FormEvent) {
+    e.preventDefault();
+    if (wEvents.length === 0) {
+      notify("Select at least one webhook event.", "error");
+      return;
+    }
+    setWBusy(true);
+    try {
+      const ep = await api.createWebhook({
+        name: wName.trim(),
+        url: wUrl.trim(),
+        events: wEvents,
+        secret: wSecret.trim() || null,
+        enabled: true,
+      });
+      setWName("");
+      setWUrl("");
+      setWSecret("");
+      if (ep.secret) {
+        setNewSecretBanner({ name: ep.name, secret: ep.secret });
+      }
+      webhooks.reload();
+      audit.reload();
+      notify(`Webhook "${ep.name}" registered.`, "success");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setWBusy(false);
+    }
+  }
+
+  async function toggleWebhook(ep: WebhookEndpointOut) {
+    try {
+      await api.updateWebhook(ep.id, { enabled: !ep.enabled });
+      webhooks.reload();
+      notify(`${ep.name} ${ep.enabled ? "paused" : "enabled"}.`, "info");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    }
+  }
+
+  async function sendTest(ep: WebhookEndpointOut) {
+    setTestingId(ep.id);
+    try {
+      const d = await api.testWebhook(ep.id);
+      deliveries.reload();
+      notify(
+        d.ok
+          ? `Test delivered to ${ep.name} (HTTP ${d.status_code} · ${d.duration_ms ?? 0}ms)`
+          : `Test failed for ${ep.name}: ${d.error ?? `HTTP ${d.status_code ?? "err"}`}`,
+        d.ok ? "success" : "error",
+      );
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setTestingId(null);
+    }
+  }
+
+  async function removeWebhook(ep: WebhookEndpointOut) {
+    if (!window.confirm(`Delete webhook "${ep.name}"?`)) return;
+    try {
+      await api.deleteWebhook(ep.id);
+      webhooks.reload();
+      deliveries.reload();
+      notify(`Deleted webhook ${ep.name}.`, "info");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    }
+  }
+
+  async function downloadAccounting(format: "quickbooks_csv" | "xero_csv") {
+    setExportingAcct(format);
+    try {
+      const { blob, filename } = await api.exportAccounting(format);
+      triggerDownload(blob, filename);
+      notify(`Exported ${filename}`, "success");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setExportingAcct(null);
+    }
+  }
+
+  async function copySecret(secret: string) {
+    try {
+      await navigator.clipboard.writeText(secret);
+      notify("Signing secret copied to clipboard.", "success");
+    } catch {
+      notify("Could not copy automatically — select the text manually.", "error");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -167,7 +300,7 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <Tabs<"security" | "team" | "rules" | "audit">
+      <Tabs<"security" | "team" | "rules" | "webhooks" | "audit">
         label="Settings sections"
         value={tab}
         onChange={setTab}
@@ -175,6 +308,7 @@ export default function SettingsPage() {
           { id: "security", label: "Security" },
           { id: "team", label: `Team & Roles${members.data ? ` (${members.data.length})` : ""}` },
           { id: "rules", label: "Approval Rules" },
+          { id: "webhooks", label: "Webhooks & Sync" },
           { id: "audit", label: "Audit Log" },
         ]}
       />
@@ -427,6 +561,252 @@ export default function SettingsPage() {
                             Delete
                           </button>
                         )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === "webhooks" && (
+        <div className="space-y-6">
+          <Card
+            title="Accounting Sync Exports"
+            description="Download Bills CSV files mapped directly for QuickBooks Online and Xero imports."
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col justify-between gap-3 rounded-lg border border-line bg-paper/40 p-4">
+                <div>
+                  <p className="font-semibold text-ink-900">QuickBooks Online Bills</p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    Columns: *BillNo, *Supplier, *BillDate, DueDate, Currency, LineDescription, LineAmount, TaxAmount, TotalAmount.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportingAcct !== null}
+                  onClick={() => void downloadAccounting("quickbooks_csv")}
+                  className={cx(buttonClass("secondary", "sm"), "w-fit")}
+                >
+                  <Icon name="fileSpreadsheet" size={14} />
+                  {exportingAcct === "quickbooks_csv" ? "Exporting…" : "Download QuickBooks CSV"}
+                </button>
+              </div>
+              <div className="flex flex-col justify-between gap-3 rounded-lg border border-line bg-paper/40 p-4">
+                <div>
+                  <p className="font-semibold text-ink-900">Xero Bills Import</p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    Columns: *ContactName, *InvoiceNumber, *InvoiceDate, *DueDate, *Description, *Quantity, *UnitAmount, TaxAmount.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportingAcct !== null}
+                  onClick={() => void downloadAccounting("xero_csv")}
+                  className={cx(buttonClass("secondary", "sm"), "w-fit")}
+                >
+                  <Icon name="fileSpreadsheet" size={14} />
+                  {exportingAcct === "xero_csv" ? "Exporting…" : "Download Xero CSV"}
+                </button>
+              </div>
+            </div>
+          </Card>
+
+          {newSecretBanner && (
+            <Alert
+              tone="warning"
+              title={`Save signing secret for "${newSecretBanner.name}"`}
+              action={
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => void copySecret(newSecretBanner.secret)} className={buttonClass("primary", "sm")}>
+                    Copy secret
+                  </button>
+                  <button type="button" onClick={() => setNewSecretBanner(null)} className={buttonClass("ghost", "sm")}>
+                    Dismiss
+                  </button>
+                </div>
+              }
+            >
+              <p className="mb-1">This secret is shown only once. Verify <span className="font-mono">X-DocDesk-Signature</span> (HMAC-SHA256) on your server.</p>
+              <code className="block break-all rounded bg-amber-100/80 px-2.5 py-1.5 font-mono text-xs text-amber-950">
+                {newSecretBanner.secret}
+              </code>
+            </Alert>
+          )}
+
+          {!allowWebhookRead ? (
+            <Card>
+              <EmptyState icon="shield" compact title="Restricted">
+                Webhooks are visible to Admins and Accountants.
+              </EmptyState>
+            </Card>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                {allowWebhookAdmin && (
+                  <Card
+                    className="lg:col-span-5"
+                    title="Add Outbound Webhook"
+                    description="Push signed JSON events to Zapier, n8n, Slack, or your ERP."
+                  >
+                    <form onSubmit={(e) => void addWebhook(e)} className="space-y-3.5">
+                      <div>
+                        <label htmlFor="wh-name" className={labelClass}>Endpoint name</label>
+                        <input
+                          id="wh-name"
+                          required
+                          minLength={2}
+                          value={wName}
+                          onChange={(e) => setWName(e.target.value)}
+                          placeholder="e.g. Zapier AP Sync"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="wh-url" className={labelClass}>Destination URL</label>
+                        <input
+                          id="wh-url"
+                          type="url"
+                          required
+                          value={wUrl}
+                          onChange={(e) => setWUrl(e.target.value)}
+                          placeholder="https://hooks.zapier.com/..."
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="wh-secret" className={labelClass}>Signing secret (optional)</label>
+                        <input
+                          id="wh-secret"
+                          value={wSecret}
+                          onChange={(e) => setWSecret(e.target.value)}
+                          placeholder="Leave blank to auto-generate whsec_..."
+                          className={inputClass}
+                        />
+                      </div>
+                      <fieldset>
+                        <legend className={labelClass}>Events</legend>
+                        <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
+                          {WEBHOOK_EVENT_OPTIONS.map((ev) => (
+                            <label key={ev.id} className="flex cursor-pointer items-center gap-2 text-xs text-ink-800">
+                              <input
+                                type="checkbox"
+                                checked={wEvents.includes(ev.id)}
+                                onChange={() => toggleWebhookEvent(ev.id)}
+                                className="h-4 w-4 rounded border-ink-300 accent-ember-600"
+                              />
+                              <span className="font-medium">{ev.label}</span>
+                              <span className="font-mono text-[11px] text-ink-400">{ev.id}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <button type="submit" disabled={wBusy} className={cx(buttonClass("accent", "md"), "w-full")}>
+                        <Icon name="plus" size={15} /> {wBusy ? "Registering…" : "Register Webhook"}
+                      </button>
+                    </form>
+                  </Card>
+                )}
+
+                <Card
+                  flush
+                  className={allowWebhookAdmin ? "lg:col-span-7" : "lg:col-span-12"}
+                  title="Configured Endpoints"
+                  description="All payloads include X-DocDesk-Event & HMAC-SHA256 X-DocDesk-Signature headers."
+                >
+                  {webhooks.error ? (
+                    <div className="p-4"><ErrorBox message={webhooks.error} onRetry={webhooks.reload} /></div>
+                  ) : webhooks.loading ? (
+                    <SkeletonRows rows={3} />
+                  ) : (webhooks.data ?? []).length === 0 ? (
+                    <EmptyState icon="send" compact title="No webhooks registered yet">
+                      Add an endpoint to trigger Zapier, n8n, or ERP workflows when invoices are processed, approved, or paid.
+                    </EmptyState>
+                  ) : (
+                    <ul className="divide-y divide-line">
+                      {(webhooks.data ?? []).map((ep) => (
+                        <li key={ep.id} className="space-y-2.5 px-4 py-3.5 sm:px-5">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-ink-900">{ep.name}</span>
+                                <Badge value={ep.enabled ? "ok" : "needs_review"} label={ep.enabled ? "Active" : "Paused"} />
+                              </div>
+                              <p className="mt-0.5 truncate font-mono text-xs text-ink-500">{ep.url}</p>
+                              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-400">
+                                <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-ink-600">{ep.secret_preview}</span>
+                                {ep.events.map((ev) => (
+                                  <span key={ev} className="rounded bg-ember-50 px-1.5 py-0.5 font-mono text-ember-700">
+                                    {ev}
+                                  </span>
+                                ))}
+                              </p>
+                            </div>
+                            {allowWebhookAdmin && (
+                              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={testingId === ep.id}
+                                  onClick={() => void sendTest(ep)}
+                                  className={buttonClass("secondary", "sm")}
+                                >
+                                  <Icon name="send" size={13} /> {testingId === ep.id ? "Sending…" : "Send Test"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleWebhook(ep)}
+                                  className={buttonClass("ghost", "sm")}
+                                >
+                                  {ep.enabled ? "Pause" : "Enable"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void removeWebhook(ep)}
+                                  className={buttonClass("danger", "sm")}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              </div>
+
+              <Card flush title="Recent Deliveries" description="Latest 25 outbound webhook attempts.">
+                {deliveries.loading ? (
+                  <SkeletonRows rows={3} />
+                ) : (deliveries.data ?? []).length === 0 ? (
+                  <EmptyState icon="clock" compact title="No deliveries yet" />
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {(deliveries.data ?? []).map((d) => (
+                      <li key={d.id} className="flex flex-col gap-1 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cx(
+                              "rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ring-1 ring-inset",
+                              d.ok
+                                ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                                : "bg-red-50 text-red-800 ring-red-200",
+                            )}
+                          >
+                            {d.status_code ? `HTTP ${d.status_code}` : "ERR"}
+                          </span>
+                          <span className="font-mono font-semibold text-ink-800">{d.event}</span>
+                          <span className="text-ink-500">{d.endpoint_name ?? d.endpoint_id}</span>
+                          {d.error && !d.ok && <span className="truncate text-red-700">· {d.error}</span>}
+                        </div>
+                        <div className="flex items-center gap-3 text-ink-400">
+                          {d.duration_ms !== null && <span className="num font-mono">{d.duration_ms}ms</span>}
+                          <RelativeTime iso={d.created_at} className="font-mono" />
+                        </div>
                       </li>
                     ))}
                   </ul>

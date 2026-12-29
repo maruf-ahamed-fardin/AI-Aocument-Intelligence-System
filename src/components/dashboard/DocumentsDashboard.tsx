@@ -339,7 +339,13 @@ export function DocumentsDashboard({
           )}
           {docs.data && docs.data.items.length > 0 && (
             <>
-              <DocumentsTable docs={docs.data.items} />
+              <DocumentsTable
+                docs={docs.data.items}
+                onChanged={() => {
+                  docs.reload();
+                  stats.reload();
+                }}
+              />
               {total > PAGE_SIZE && (
                 <div className="flex flex-col items-center gap-2.5 border-t border-line px-4 py-3 text-xs text-ink-500 sm:flex-row sm:justify-between sm:px-5">
                   <span className="num">

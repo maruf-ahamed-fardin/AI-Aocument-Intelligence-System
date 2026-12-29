@@ -575,6 +575,38 @@ export interface TaxSummaryOut {
   invoices: TaxInvoiceRowOut[];
 }
 
+export interface BulkActionOut {
+  action: "approve" | "mark_paid" | "delete" | string;
+  requested: number;
+  affected: number;
+  skipped: number;
+  errors: string[];
+}
+
+export interface WebhookEndpointOut {
+  id: string;
+  name: string;
+  url: string;
+  secret_preview: string;
+  secret?: string | null;
+  events: string[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookDeliveryOut {
+  id: number;
+  endpoint_id: string;
+  endpoint_name: string | null;
+  event: string;
+  status_code: number | null;
+  ok: boolean;
+  error: string | null;
+  duration_ms: number | null;
+  created_at: string;
+}
+
 export interface AnalyticsOut {
   available_currencies: string[];
   active_currency: string | null;
@@ -1164,6 +1196,70 @@ export const api = {
       filename: match ? match[1] : `docdesk-tax-summary.${format}`,
     };
   },
+
+  // Bulk Multi-Select Actions, Accounting Sync & Webhooks
+  bulkDocumentAction: (document_ids: string[], action: "approve" | "mark_paid" | "delete") =>
+    request<BulkActionOut>("POST", "/api/documents/bulk", { json: { document_ids, action } }),
+
+  async bulkDocumentExport(
+    document_ids: string[],
+    format: "xlsx" | "csv" | "quickbooks_csv" | "xero_csv",
+  ): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    try {
+      res = await fetch(buildUrl("/api/documents/bulk-export"), {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ document_ids, format }),
+        credentials: "include",
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`);
+    }
+    if (!res.ok) throw await parseError(res);
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^";]+)"?/i);
+    return {
+      blob: await res.blob(),
+      filename: match ? match[1] : `docdesk-selected.${format === "xlsx" ? "xlsx" : "csv"}`,
+    };
+  },
+
+  async exportAccounting(
+    format: "quickbooks_csv" | "xero_csv",
+    params: { currency?: string; date_from?: string; date_to?: string } = {},
+  ): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    try {
+      res = await fetch(buildUrl("/api/accounting/export", { format, ...params }), {
+        headers: headers(),
+        credentials: "include",
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is the backend running?`);
+    }
+    if (!res.ok) throw await parseError(res);
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^";]+)"?/i);
+    return {
+      blob: await res.blob(),
+      filename: match ? match[1] : `docdesk-${format}.csv`,
+    };
+  },
+
+  listWebhooks: () => request<WebhookEndpointOut[]>("GET", "/api/webhooks"),
+  createWebhook: (body: { name: string; url: string; events: string[]; secret?: string | null; enabled?: boolean }) =>
+    request<WebhookEndpointOut>("POST", "/api/webhooks", { json: body }),
+  updateWebhook: (id: string, body: { name?: string; url?: string; events?: string[]; enabled?: boolean }) =>
+    request<WebhookEndpointOut>("PATCH", `/api/webhooks/${encodeURIComponent(id)}`, { json: body }),
+  deleteWebhook: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/webhooks/${encodeURIComponent(id)}`),
+  testWebhook: (id: string) =>
+    request<WebhookDeliveryOut>("POST", `/api/webhooks/${encodeURIComponent(id)}/test`),
+  listWebhookDeliveries: (limit = 40) =>
+    request<WebhookDeliveryOut[]>("GET", "/api/webhooks/deliveries", { query: { limit } }),
 };
 
 export const isActiveStatus = (s: DocStatus) => s === "queued" || s === "processing";

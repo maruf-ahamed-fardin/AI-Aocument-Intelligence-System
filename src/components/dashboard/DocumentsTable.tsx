@@ -2,14 +2,25 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { isActiveStatus, isProcessedStatus, type DocumentOut } from "@/lib/api";
-import { formatBytes, plural } from "@/lib/format";
-import { cx } from "@/lib/format";
+import { api, errorMessage, isActiveStatus, isProcessedStatus, type DocumentOut } from "@/lib/api";
+import { cx, formatBytes, plural } from "@/lib/format";
+import { useAuth } from "@/components/AuthProvider";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import { Badge, buttonClass, FileTypeIcon, ProgressBar, RelativeTime } from "@/components/ui";
 
 type SortKey = "created_at" | "filename" | "invoice_count" | "issue_count";
 type SortDir = "asc" | "desc";
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function StatusCell({ d }: { d: DocumentOut }) {
   if (isActiveStatus(d.status)) {
@@ -33,15 +44,40 @@ function StatusCell({ d }: { d: DocumentOut }) {
   );
 }
 
-/** Phones: one card per document instead of a squeezed table. */
-function DocumentCards({ docs }: { docs: DocumentOut[] }) {
+/** Phones: one card per document with touch-safe multi-select checkbox. */
+function DocumentCards({
+  docs,
+  selected,
+  onToggle,
+}: {
+  docs: DocumentOut[];
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
   return (
     <ul className="divide-y divide-line md:hidden">
       {docs.map((d) => {
         const active = isActiveStatus(d.status);
+        const checked = selected.includes(d.id);
         return (
-          <li key={d.id} className="relative px-4 py-3.5 active:bg-ink-50/70">
+          <li
+            key={d.id}
+            className={cx(
+              "relative px-4 py-3.5 transition-colors active:bg-ink-50/70",
+              checked && "bg-ember-50/40",
+            )}
+          >
             <div className="flex items-start gap-3">
+              <div className="relative z-10 flex shrink-0 items-center pt-1">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => onToggle(d.id)}
+                  aria-label={`Select ${d.filename}`}
+                  className="h-4 w-4 cursor-pointer rounded border-ink-300 accent-ember-600"
+                />
+              </div>
               <FileTypeIcon type={d.file_type} size="sm" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
@@ -118,10 +154,21 @@ function SortHeader({
   );
 }
 
-export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
+export function DocumentsTable({
+  docs,
+  onChanged,
+}: {
+  docs: DocumentOut[];
+  onChanged?: () => void;
+}) {
+  const { notify } = useToast();
+  const { canEdit, hasUsers } = useAuth();
+  const allowMutate = !hasUsers || canEdit;
+
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -133,11 +180,9 @@ export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
   }
 
   function toggleSelect(id: string) {
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 2) return [prev[1], id];
-      return [...prev, id];
-    });
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
   }
 
   const sorted = useMemo(() => {
@@ -153,39 +198,158 @@ export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
   }, [docs, sortKey, sortDir]);
 
   const activeSelected = selectedIds.filter((id) => docs.some((d) => d.id === id));
+  const allChecked = docs.length > 0 && activeSelected.length === docs.length;
+  const canCompareSelected =
+    activeSelected.length === 2 &&
+    activeSelected.every((id) => {
+      const doc = docs.find((d) => d.id === id);
+      return doc ? isProcessedStatus(doc.status) : false;
+    });
+
+  function toggleAll() {
+    if (allChecked) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(docs.map((d) => d.id));
+    }
+  }
+
+  async function runBulk(action: "approve" | "mark_paid" | "delete") {
+    if (activeSelected.length === 0) return;
+    if (action === "delete") {
+      const ok = window.confirm(
+        `Delete ${activeSelected.length} selected document${activeSelected.length === 1 ? "" : "s"}? This cannot be undone.`,
+      );
+      if (!ok) return;
+    }
+    setBusy(action);
+    try {
+      const res = await api.bulkDocumentAction(activeSelected, action);
+      const label =
+        action === "approve"
+          ? "Approved"
+          : action === "mark_paid"
+            ? "Marked paid"
+            : "Deleted";
+      const summary =
+        res.skipped > 0
+          ? `${label} ${res.affected} · Skipped ${res.skipped}`
+          : `${label} ${res.affected}`;
+      notify(res.errors.length > 0 ? `${summary} (${res.errors[0]})` : summary, res.skipped > 0 ? "info" : "success");
+      setSelectedIds([]);
+      onChanged?.();
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function runBulkExport(format: "xlsx" | "quickbooks_csv" | "xero_csv") {
+    if (activeSelected.length === 0) return;
+    setBusy(format);
+    try {
+      const { blob, filename } = await api.bulkDocumentExport(activeSelected, format);
+      triggerDownload(blob, filename);
+      notify(`Exported ${filename}`, "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <>
       {activeSelected.length > 0 && (
-        <div className="hidden items-center justify-between gap-3 border-b border-ember-200 bg-ember-50/70 px-5 py-2.5 text-xs md:flex">
-          <span className="font-medium text-ink-800">
-            {activeSelected.length === 1
-              ? "Select 1 more processed document to compare side by side."
-              : "2 documents selected for cross-verification."}
+        <div className="flex flex-col gap-2.5 border-b border-ember-200 bg-ember-50/70 px-4 py-2.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+          <span className="num font-semibold text-ink-900">
+            {activeSelected.length} selected
           </span>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setSelectedIds([])} className={buttonClass("ghost", "sm")}>
-              Clear
+          <div className="flex flex-wrap items-center gap-1.5">
+            {allowMutate && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void runBulk("approve")}
+                  className={buttonClass("primary", "sm")}
+                >
+                  <Icon name="check" size={13} /> {busy === "approve" ? "Approving…" : "Approve"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void runBulk("mark_paid")}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  <Icon name="checkCircle" size={13} /> {busy === "mark_paid" ? "Updating…" : "Mark Paid"}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void runBulkExport("xlsx")}
+              className={buttonClass("secondary", "sm")}
+            >
+              <Icon name="fileSpreadsheet" size={13} /> {busy === "xlsx" ? "…" : "Excel"}
             </button>
-            {activeSelected.length === 2 && (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void runBulkExport("quickbooks_csv")}
+              className={buttonClass("secondary", "sm")}
+            >
+              {busy === "quickbooks_csv" ? "…" : "QuickBooks"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void runBulkExport("xero_csv")}
+              className={buttonClass("secondary", "sm")}
+            >
+              {busy === "xero_csv" ? "…" : "Xero"}
+            </button>
+            {canCompareSelected && (
               <Link
                 href={`/cross-verify?left=${encodeURIComponent(activeSelected[0])}&right=${encodeURIComponent(activeSelected[1])}`}
                 className={buttonClass("accent", "sm")}
               >
-                <Icon name="compare" size={14} />
-                Cross-verify selected
+                <Icon name="compare" size={13} /> Cross-verify
               </Link>
             )}
+            {allowMutate && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void runBulk("delete")}
+                className={buttonClass("danger", "sm")}
+              >
+                <Icon name="trash" size={13} /> {busy === "delete" ? "…" : "Delete"}
+              </button>
+            )}
+            <button type="button" onClick={() => setSelectedIds([])} className={buttonClass("ghost", "sm")}>
+              Clear
+            </button>
           </div>
         </div>
       )}
 
-      <DocumentCards docs={sorted} />
+      <DocumentCards docs={sorted} selected={activeSelected} onToggle={toggleSelect} />
       <div className="scrollbar-thin hidden overflow-x-auto md:block">
         <table className="w-full table-fixed text-sm">
           <thead>
             <tr className="border-b border-line bg-ink-50/50 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
-              <th scope="col" className="w-9 py-2.5 pl-4 pr-1"><span className="sr-only">Select to compare</span></th>
+              <th scope="col" className="w-9 py-2.5 pl-4 pr-1">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  onChange={toggleAll}
+                  aria-label="Select all documents on this page"
+                  className="h-4 w-4 cursor-pointer rounded border-ink-300 accent-ember-600"
+                />
+              </th>
               <th scope="col" aria-sort={sortKey === "filename" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="py-2.5 pl-2 pr-3 font-semibold">
                 <SortHeader label="Document" sortKey="filename" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
               </th>
@@ -204,26 +368,22 @@ export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
           </thead>
           <tbody className="divide-y divide-line">
             {sorted.map((d) => {
-              const selectable = isProcessedStatus(d.status);
               const checked = activeSelected.includes(d.id);
               return (
                 <tr key={d.id} className={cx("group relative transition-colors", checked ? "bg-ember-50/40" : "hover:bg-ink-50/70")}>
                   <td className="relative z-10 py-3 pl-4 pr-1">
-                    {selectable && (
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelect(d.id)}
-                        aria-label={`Select ${d.filename} to cross-verify`}
-                        className="h-4 w-4 cursor-pointer rounded border-ink-300 accent-ember-600"
-                      />
-                    )}
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelect(d.id)}
+                      aria-label={`Select ${d.filename}`}
+                      className="h-4 w-4 cursor-pointer rounded border-ink-300 accent-ember-600"
+                    />
                   </td>
-                  <td className="min-w-0 py-3 pl-2 pr-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <FileTypeIcon type={d.file_type} />
-                      <div className="min-w-0 flex-1">
-                        {/* The link covers the whole row, so any part of it opens the document. */}
+                  <td className="py-3 pl-2 pr-3">
+                    <div className="flex items-center gap-3">
+                      <FileTypeIcon type={d.file_type} size="sm" />
+                      <div className="min-w-0">
                         <Link
                           href={`/documents/${d.id}`}
                           className="block truncate font-semibold text-ink-900 after:absolute after:inset-0 after:content-[''] group-hover:text-ember-700"
@@ -231,18 +391,12 @@ export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
                         >
                           {d.filename}
                         </Link>
-                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-ink-400">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-400">
                           <span>{d.file_type.toUpperCase()}</span>
-                          <span aria-hidden>·</span>
-                          <span>{formatBytes(d.size_bytes)}</span>
-                          {d.page_count !== null && d.page_count > 0 && !isActiveStatus(d.status) && (
-                            <>
-                              <span aria-hidden>·</span>
-                              <span>{plural(d.page_count, ["xlsx", "xls", "csv"].includes(d.file_type) ? "sheet" : "page")}</span>
-                            </>
-                          )}
+                          <span>· {formatBytes(d.size_bytes)}</span>
+                          {d.page_count !== null && d.page_count > 1 && <span>· {d.page_count}p</span>}
                           {d.duplicate_of_id && (
-                            <span className="ml-1 rounded bg-amber-50 px-1 py-px text-xs font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-200">
+                            <span className="rounded bg-amber-50 px-1.5 py-px font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
                               Duplicate
                             </span>
                           )}
@@ -251,21 +405,23 @@ export function DocumentsTable({ docs }: { docs: DocumentOut[] }) {
                     </div>
                   </td>
                   <td className="px-2 py-3 align-middle"><StatusCell d={d} /></td>
-                  <td className="num px-2 py-3 text-right font-medium text-ink-700">{isActiveStatus(d.status) ? "—" : d.invoice_count}</td>
-                  <td className="num px-2 py-3 text-right">
-                    {d.issue_count > 0 ? (
-                      <span className="inline-flex min-w-6 justify-center rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                  <td className="num px-2 py-3 text-right align-middle text-ink-700">{isActiveStatus(d.status) ? "—" : d.invoice_count}</td>
+                  <td className="num px-2 py-3 text-right align-middle">
+                    {isActiveStatus(d.status) ? (
+                      <span className="text-ink-300">—</span>
+                    ) : d.issue_count > 0 ? (
+                      <span className="inline-flex min-w-[24px] justify-center rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
                         {d.issue_count}
                       </span>
                     ) : (
                       <span className="text-ink-300">0</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-2 py-3 text-ink-500">
+                  <td className="whitespace-nowrap px-2 py-3 align-middle text-xs text-ink-500">
                     <RelativeTime iso={d.created_at} />
                   </td>
-                  <td className="py-3 pr-4 text-right">
-                    <Icon name="chevronRight" size={18} className="inline text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-ember-600" />
+                  <td className="py-3 pr-4 text-right align-middle text-ink-300 group-hover:text-ink-600">
+                    <Icon name="chevronRight" size={16} />
                   </td>
                 </tr>
               );

@@ -53,10 +53,12 @@ export function useApi<T>(
 ): ApiState<T> {
   const [state, setState] = useState<State<T>>(() => {
     if (key !== null && initialData !== undefined) {
-      responseCache.set(key, { data: initialData, ts: Date.now() });
+      if (typeof window !== "undefined") {
+        responseCache.set(key, { data: initialData, ts: Date.now() });
+      }
       return { key, data: initialData };
     }
-    if (key !== null && responseCache.has(key)) {
+    if (typeof window !== "undefined" && key !== null && responseCache.has(key)) {
       return { key, data: responseCache.get(key)?.data as T };
     }
     return { key: null };
@@ -128,7 +130,10 @@ export function useApi<T>(
     [key],
   );
 
-  const cachedForKey = key !== null ? (responseCache.get(key)?.data as T | undefined) : undefined;
+  const cachedForKey =
+    typeof window !== "undefined" && key !== null
+      ? (responseCache.get(key)?.data as T | undefined)
+      : undefined;
   const current = state.key === key ? state : undefined;
   const data = current?.data ?? cachedForKey ?? (tick === 0 ? initialData : undefined);
   const error = current?.error;
