@@ -9,14 +9,14 @@ function Metric({ label, value, foot, tone, live }: {
   live?: boolean;
 }) {
   return (
-    <div className="min-w-0 bg-white px-5 py-4">
+    <div className="min-w-0 bg-white px-3.5 py-3 sm:px-5 sm:py-4">
       <dt className="flex items-center gap-1.5 text-xs font-medium text-ink-500">
         {live && <span aria-hidden className="live-dot h-1.5 w-1.5 rounded-full bg-ember-500" />}
         {label}
       </dt>
       <dd
         className={cx(
-          "num mt-1.5 font-display text-[1.65rem] font-bold leading-none",
+          "num mt-1.5 font-display text-[1.4rem] font-bold leading-none sm:text-[1.65rem]",
           tone === "red" ? "text-red-700" : tone === "amber" ? "text-amber-600" : "text-ink-900",
         )}
       >

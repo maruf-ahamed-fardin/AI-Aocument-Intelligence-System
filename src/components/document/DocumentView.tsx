@@ -190,7 +190,7 @@ export function DocumentView({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <label htmlFor="doc-role-select" className="sr-only">Document type for 3-way match</label>
           <select
             id="doc-role-select"
@@ -198,23 +198,25 @@ export function DocumentView({ id }: { id: string }) {
             disabled={roleBusy}
             onChange={(e) => void updateRole(e.target.value as DocRole)}
             title="Document role used in 3-Way Matching"
-            className="select-chevron h-10 cursor-pointer rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-ink-800 shadow-sm transition hover:border-ink-300 disabled:opacity-60"
+            className="select-chevron h-10 w-full cursor-pointer rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-ink-800 shadow-sm transition hover:border-ink-300 disabled:opacity-60 sm:w-auto"
           >
             <option value="invoice">Role: Invoice</option>
             <option value="purchase_order">Role: Purchase Order</option>
             <option value="receipt">Role: Delivery Receipt</option>
           </select>
-          <DownloadButton doc={d} />
-          <button
-            type="button"
-            className={buttonClass(d.status === "failed" ? "primary" : "secondary")}
-            disabled={active || reprocessing}
-            onClick={reprocess}
-            title={active ? "Already processing" : "Read the document again from the start"}
-          >
-            <Icon name="refresh" size={16} />
-            {reprocessing ? "Re-queuing…" : "Reprocess"}
-          </button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+            <DownloadButton doc={d} />
+            <button
+              type="button"
+              className={cx(buttonClass(d.status === "failed" ? "primary" : "secondary"), "w-full sm:w-auto")}
+              disabled={active || reprocessing}
+              onClick={reprocess}
+              title={active ? "Already processing" : "Read the document again from the start"}
+            >
+              <Icon name="refresh" size={16} />
+              {reprocessing ? "Re-queuing…" : "Reprocess"}
+            </button>
+          </div>
         </div>
       </header>
 

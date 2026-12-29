@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { api, errorMessage, type SavedTemplateOut } from "@/lib/api";
+import { api, errorMessage, type AIDesignResponse, type SavedTemplateOut } from "@/lib/api";
 import {
   createPresetDesign,
   exportDesignAsTemplateHtml,
@@ -20,7 +20,7 @@ import {
 import { cx } from "@/lib/format";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
-import { buttonClass, inputClass, labelClass, selectClass, textareaClass } from "@/components/ui";
+import { buttonClass, Chip, ErrorBox, inputClass, labelClass, selectClass, Spinner, textareaClass } from "@/components/ui";
 
 const ACCENT_SWATCHES = [
   "#1d1d1f",
@@ -39,6 +39,42 @@ const ACCENT_SWATCHES = [
 
 const WATERMARK_CHIPS = ["", "PAID", "DRAFT", "CONFIDENTIAL", "ORIGINAL", "COPY"];
 const FALLBACK_KEY = "docdesk-saved-invoice-designs";
+
+const AI_STYLE_OPTIONS = [
+  { id: "auto", label: "Auto (Best match)" },
+  { id: "corporate", label: "Corporate & Formal" },
+  { id: "modern", label: "Modern SaaS" },
+  { id: "editorial", label: "Editorial & Serif" },
+  { id: "minimal", label: "Ultra Minimal" },
+  { id: "bold", label: "Bold & Creative" },
+] as const;
+
+const AI_PROMPT_CHIPS = [
+  {
+    label: "Luxury Gold & Navy",
+    prompt: "Luxury executive invoice with deep navy header, warm gold accent borders, clean serif headings, and generous whitespace.",
+  },
+  {
+    label: "BD Corporate VAT",
+    prompt: "Professional Bangladeshi corporate VAT invoice with crisp indigo header bar, tax summary highlight box, and formal signature footer.",
+  },
+  {
+    label: "SaaS Dark Header",
+    prompt: "Modern SaaS invoice with dark charcoal top banner, crisp white body, rounded summary badge, and right-aligned tabular totals.",
+  },
+  {
+    label: "Swiss Minimal",
+    prompt: "Ultra-minimal Swiss grid invoice in black and white with bold typography rules, sharp hairlines, and zero clutter.",
+  },
+  {
+    label: "Creative Agency",
+    prompt: "Stylish creative studio invoice with asymmetric top color band, vibrant purple accent, bold invoice number, and modern table spacing.",
+  },
+  {
+    label: "Medical Clinic",
+    prompt: "Clean trustworthy medical clinic billing statement with calming teal header accent, clear patient/client details, and itemized fee table.",
+  },
+];
 
 function MiniThumbnail({ preset }: { preset: InvoicePresetMeta }) {
   if (preset.id === "sidebar") {
@@ -254,6 +290,7 @@ export function DesignStudioPanel({
   activeSavedId,
   onSelectSaved,
   onActiveSavedIdChange,
+  onViewPreview,
 }: {
   design: DesignConfig;
   onDesignChange: (next: DesignConfig) => void;
@@ -267,20 +304,69 @@ export function DesignStudioPanel({
   activeSavedId: string | null;
   onSelectSaved: (tpl: SavedTemplateOut) => void;
   onActiveSavedIdChange: (id: string | null) => void;
+  onViewPreview?: () => void;
 }) {
   const { notify } = useToast();
-  const [studioTab, setStudioTab] = useState<"templates" | "mix" | "html" | "saved">("templates");
-  const [category, setCategory] = useState<"all" | TemplateCategory>("all");
+  const [studioTab, setStudioTab] = useState<"templates" | "customize" | "ai" | "html">("templates");
+  const [category, setCategory] = useState<"all" | "saved" | TemplateCategory>("all");
+  const [showSaveBar, setShowSaveBar] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [overIdx, setOverIdx] = useState<number | null>(null);
   const [saveName, setSaveName] = useState("");
   const [savingBusy, setSavingBusy] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiStyle, setAiStyle] = useState<string>("auto");
+  const [aiAccent, setAiAccent] = useState<string>("");
+  const [aiRefine, setAiRefine] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState<AIDesignResponse | null>(null);
   const htmlRef = useRef<HTMLTextAreaElement>(null);
 
+  async function handleGenerateAI() {
+    const trimmed = aiPrompt.trim();
+    if (trimmed.length < 3) {
+      setAiError("Describe your invoice design first (at least a few words).");
+      return;
+    }
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const res = await api.generateAIDesign({
+        prompt: trimmed,
+        style: aiStyle,
+        accent_color: aiAccent || null,
+        company_name: supplierName.trim() || null,
+        current_html: aiRefine && mode === "html" && customHtml.trim() ? customHtml : null,
+      });
+      onCustomHtmlChange(res.html);
+      onModeChange("html");
+      onActiveSavedIdChange(null);
+      setSaveName(res.name);
+      setAiResult(res);
+      setAiRefine(true);
+      notify(`AI generated "${res.name}" — preview updated!`, "success");
+    } catch (e) {
+      const msg = errorMessage(e);
+      setAiError(msg);
+      notify(msg, "error");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const filteredPresets =
-    category === "all" ? INVOICE_PRESETS : INVOICE_PRESETS.filter((p) => p.category === category);
+    category === "all" || category === "saved"
+      ? INVOICE_PRESETS
+      : INVOICE_PRESETS.filter((p) => p.category === category);
 
   const activeSaved = savedTemplates.find((s) => s.id === activeSavedId) ?? null;
+  const activePresetMeta = INVOICE_PRESETS.find((p) => p.id === design.presetId);
+  const activeLabel = activeSaved
+    ? activeSaved.name
+    : mode === "html"
+      ? "Custom HTML"
+      : activePresetMeta?.name ?? "Stripe Minimal";
 
   function applyPreset(id: TemplateId) {
     onDesignChange(createPresetDesign(id, design.logoDataUrl));
@@ -374,8 +460,10 @@ export function DesignStudioPanel({
       writeLocalBackup(next);
       onActiveSavedIdChange(created.id);
       setSaveName("");
-      notify(`Saved "${created.name}" to your database.`, "success");
-      setStudioTab("saved");
+      setShowSaveBar(false);
+      notify(`Saved "${created.name}" to Saved templates.`, "success");
+      setStudioTab("templates");
+      setCategory("saved");
     } catch {
       const localItem: SavedTemplateOut = {
         id: `local-${Date.now()}`,
@@ -393,7 +481,10 @@ export function DesignStudioPanel({
       writeLocalBackup(next);
       onActiveSavedIdChange(localItem.id);
       setSaveName("");
+      setShowSaveBar(false);
       notify(`Saved "${name}" locally (backend unavailable).`, "info");
+      setStudioTab("templates");
+      setCategory("saved");
     } finally {
       setSavingBusy(false);
     }
@@ -503,45 +594,94 @@ export function DesignStudioPanel({
 
   return (
     <div className="space-y-4">
-      {/* Always-visible quick Save bar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ember-200 bg-ember-50/40 p-2.5">
-        <Icon name="bookmark" size={15} className="shrink-0 text-ember-600" />
-        <input
-          className={cx(inputClass, "h-8 min-w-[140px] flex-1 bg-white text-xs sm:h-8")}
-          placeholder={activeSaved ? `Save copy or update "${activeSaved.name}"…` : "Name your customized design…"}
-          value={saveName}
-          maxLength={64}
-          onChange={(e) => setSaveName(e.target.value)}
-        />
-        <button
-          type="button"
-          disabled={savingBusy}
-          onClick={() => void handleSaveNew(false)}
-          className={buttonClass("accent", "sm")}
-        >
-          {savingBusy ? "Saving…" : "Save design"}
-        </button>
-        {activeSaved && (
-          <button
-            type="button"
-            disabled={savingBusy}
-            onClick={() => void handleOverwrite(activeSaved.id)}
-            className={buttonClass("secondary", "sm")}
-            title={`Overwrite "${activeSaved.name}" with current changes`}
-          >
-            Update
-          </button>
+      {/* Calm Top Active Row + On-Demand Save Template */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span
+              aria-hidden
+              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
+              style={{ background: design.accentColor }}
+            />
+            <span className="truncate font-semibold text-ink-900">{activeLabel}</span>
+            {design.watermark.enabled && (
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                Watermark
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {activeSaved && !showSaveBar && (
+              <button
+                type="button"
+                disabled={savingBusy}
+                onClick={() => void handleOverwrite(activeSaved.id)}
+                className={buttonClass("ghost", "sm")}
+                title={`Overwrite "${activeSaved.name}" with current changes`}
+              >
+                Update
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSaveBar((v) => !v)}
+              className={buttonClass(showSaveBar ? "primary" : "secondary", "sm")}
+            >
+              <Icon name="bookmark" size={13} />
+              Save template
+            </button>
+          </div>
+        </div>
+
+        {showSaveBar && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-paper/70 p-2">
+            <input
+              autoFocus
+              className={cx(inputClass, "h-8 min-w-[140px] flex-1 bg-white text-xs sm:h-8")}
+              placeholder={activeSaved ? `Save copy of "${activeSaved.name}"…` : "Template name (e.g. Client Invoice)"}
+              value={saveName}
+              maxLength={64}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleSaveNew(savedTemplates.length === 0);
+                } else if (e.key === "Escape") {
+                  setShowSaveBar(false);
+                }
+              }}
+              onChange={(e) => setSaveName(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={savingBusy}
+              onClick={() => void handleSaveNew(savedTemplates.length === 0)}
+              className={buttonClass("primary", "sm")}
+            >
+              {savingBusy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSaveBar(false)}
+              className={buttonClass("ghost", "sm")}
+            >
+              Cancel
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Studio Tab Switcher */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-ink-50/70 p-1 sm:grid-cols-4">
+      {/* Borderless Hairline Underlined Studio Tabs (4 clean tabs) */}
+      <div
+        role="tablist"
+        aria-label="Design studio mode"
+        className="scrollbar-none flex gap-5 overflow-x-auto overflow-y-hidden border-b border-line"
+      >
         {(
           [
-            { id: "templates", label: `Templates (${INVOICE_PRESETS.length})`, icon: "layout" },
-            { id: "mix", label: "Mix & WM", icon: "sparkles" },
-            { id: "html", label: "HTML Code", icon: "code" },
-            { id: "saved", label: `My Saved (${savedTemplates.length})`, icon: "bookmark" },
+            { id: "templates", label: "Templates", icon: "layout" },
+            { id: "customize", label: "Customize", icon: "sliders" },
+            { id: "ai", label: "AI Design", icon: "penTool" },
+            { id: "html", label: "HTML", icon: "code" },
           ] as const
         ).map((t) => {
           const active = studioTab === t.id;
@@ -549,92 +689,468 @@ export function DesignStudioPanel({
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setStudioTab(t.id)}
               className={cx(
-                "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 text-xs font-semibold transition-all",
+                "flex shrink-0 items-center gap-1.5 rounded-t-md border-b-2 pb-2.5 pt-1 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember-500/40",
                 active
-                  ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-100"
-                  : "text-ink-500 hover:text-ink-900",
+                  ? "border-ember-500 text-ink-900"
+                  : "border-transparent text-ink-400 hover:text-ink-700",
               )}
             >
-              <Icon name={t.icon} size={13} className={active ? "text-ember-600" : ""} />
+              <Icon name={t.icon} size={14} className={active ? "text-ember-600" : ""} />
               {t.label}
             </button>
           );
         })}
       </div>
 
-      {/* ---------------- TAB 1: TEMPLATES GALLERY (20) ---------------- */}
-      {studioTab === "templates" && (
+      {/* ---------------- TAB 2: AI INVOICE DESIGNER ---------------- */}
+      {studioTab === "ai" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-ink-800">
+              <Icon name="penTool" size={14} className="text-ember-600" />
+              Describe your dream invoice
+            </div>
+            <Chip>Powered by your Gemini API</Chip>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="ai-design-prompt" className={labelClass}>
+              Design prompt (English or Banglish)
+            </label>
+            <textarea
+              id="ai-design-prompt"
+              rows={4}
+              maxLength={2000}
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void handleGenerateAI();
+                }
+              }}
+              placeholder="Example: Minimal corporate invoice with navy top bar, clean itemized table, and bold indigo total box..."
+              className={cx(textareaClass, "min-h-[104px] text-sm")}
+            />
+            <p className="flex items-center justify-between gap-2 text-[11px] text-ink-400">
+              <span>API key runs safely on your backend server — never exposed to browsers.</span>
+              <span className="num shrink-0">{aiPrompt.length}/2000</span>
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">Quick ideas</p>
             <div className="flex flex-wrap gap-1.5">
-              {(["all", "unique", "minimal", "tech", "bold"] as const).map((c) => (
+              {AI_PROMPT_CHIPS.map((chip) => (
                 <button
-                  key={c}
+                  key={chip.label}
                   type="button"
-                  onClick={() => setCategory(c)}
-                  className={cx(
-                    "rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors",
-                    category === c
-                      ? "bg-ink-900 text-white"
-                      : "border border-line bg-white text-ink-600 hover:border-ink-300",
-                  )}
+                  onClick={() => setAiPrompt(chip.prompt)}
+                  className="rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition hover:border-ember-300 hover:bg-ember-50 hover:text-ember-800"
                 >
-                  {c}
+                  {chip.label}
                 </button>
               ))}
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-700">
-              <input
-                type="checkbox"
-                checked={design.watermark.enabled}
-                onChange={(e) =>
-                  onDesignChange({
-                    ...design,
-                    watermark: { ...design.watermark, enabled: e.target.checked },
-                  })
-                }
-                className="h-4 w-4 cursor-pointer rounded accent-ember-600"
-              />
-              Watermark
-            </label>
           </div>
 
-          <div className="scrollbar-thin grid max-h-[540px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
-            {filteredPresets.map((preset) => {
-              const active = mode === "visual" && !activeSavedId && design.presetId === preset.id;
-              return (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="ai-design-style" className={labelClass}>Style direction</label>
+              <select
+                id="ai-design-style"
+                value={aiStyle}
+                onChange={(e) => setAiStyle(e.target.value)}
+                className={cx(selectClass, "h-9 text-xs")}
+              >
+                {AI_STYLE_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <span className={labelClass}>Accent color</span>
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  key={preset.id}
                   type="button"
-                  onClick={() => applyPreset(preset.id)}
+                  onClick={() => setAiAccent("")}
                   className={cx(
-                    "group flex flex-col gap-1.5 rounded-lg border p-2 text-left transition-all",
-                    active
-                      ? "border-ember-500 bg-ember-50/40 ring-2 ring-ember-500/20"
-                      : "border-line bg-white hover:border-ink-300",
+                    "h-7 rounded-md border px-2 text-[11px] font-semibold transition",
+                    aiAccent === ""
+                      ? "border-ink-900 bg-ink-900 text-white"
+                      : "border-line bg-white text-ink-600 hover:border-ink-300",
                   )}
                 >
-                  <MiniThumbnail preset={preset} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-ink-900">{preset.name}</p>
-                    <p className="truncate text-[11px] text-ink-400">{preset.tagline}</p>
-                  </div>
+                  Auto
                 </button>
-              );
-            })}
+                {ACCENT_SWATCHES.slice(0, 8).map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Accent ${hex}`}
+                    onClick={() => setAiAccent(hex)}
+                    className={cx(
+                      "h-6 w-6 rounded-full border transition-transform hover:scale-110",
+                      aiAccent === hex ? "border-ink-900 ring-2 ring-ember-400" : "border-black/15",
+                    )}
+                    style={{ background: hex }}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
+
+          {mode === "html" && customHtml.trim() && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-xs font-medium text-ink-700">
+              <input
+                type="checkbox"
+                checked={aiRefine}
+                onChange={(e) => setAiRefine(e.target.checked)}
+                className="h-4 w-4 rounded accent-ember-600"
+              />
+              Refine current HTML design (keep existing layout &amp; tweak what I asked)
+            </label>
+          )}
+
+          <button
+            type="button"
+            disabled={aiBusy || aiPrompt.trim().length < 3}
+            onClick={() => void handleGenerateAI()}
+            className={cx(buttonClass("accent", "lg"), "w-full")}
+          >
+            {aiBusy ? (
+              <>
+                <Spinner /> Generating design with Gemini…
+              </>
+            ) : (
+              <>
+                <Icon name="penTool" size={17} />
+                {aiRefine && mode === "html" && customHtml.trim() ? "Refine Design with AI" : "Generate Design with AI"}
+              </>
+            )}
+          </button>
+
+          {aiError && <ErrorBox message={aiError} />}
+
+          {aiResult && (
+            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                    style={{ background: aiResult.accent_color }}
+                  />
+                  <p className="truncate text-sm font-bold text-ink-900">{aiResult.name}</p>
+                </div>
+                <Chip>{aiResult.model}</Chip>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-600">{aiResult.summary}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingBusy}
+                  onClick={() => {
+                    if (saveName.trim()) {
+                      void handleSaveNew(savedTemplates.length === 0);
+                    } else {
+                      setSaveName(aiResult.name);
+                      setShowSaveBar(true);
+                    }
+                  }}
+                  className={buttonClass("primary", "sm")}
+                >
+                  <Icon name="bookmark" size={13} /> Save template
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStudioTab("html")}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  <Icon name="code" size={13} /> Edit HTML
+                </button>
+                {onViewPreview && (
+                  <button
+                    type="button"
+                    onClick={onViewPreview}
+                    className={cx(buttonClass("secondary", "sm"), "xl:hidden")}
+                  >
+                    View Preview <Icon name="arrowRight" size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ---------------- TAB 2: MIX, DRAG & WATERMARK ---------------- */}
-      {studioTab === "mix" && (
+      {/* ---------------- TAB 1: CLEAN UNIFIED TEMPLATES & SAVED GALLERY ---------------- */}
+      {studioTab === "templates" && (
+        <div className="space-y-4">
+          <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "saved", label: `Saved (${savedTemplates.length})` },
+                { id: "minimal", label: "Minimal" },
+                { id: "unique", label: "Unique" },
+                { id: "tech", label: "Tech" },
+                { id: "bold", label: "Bold" },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCategory(c.id)}
+                className={cx(
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                  category === c.id
+                    ? "bg-ink-900 text-white"
+                    : "border border-line bg-white text-ink-600 hover:border-ink-300",
+                )}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+
+          {category === "saved" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500">
+                <span>Saved designs stay in your database. Set one as Default to auto-load.</span>
+                <div className="flex gap-1.5">
+                  <button type="button" onClick={exportJson} className={buttonClass("secondary", "sm")}>
+                    Export
+                  </button>
+                  <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer")}>
+                    Import
+                    <input
+                      type="file"
+                      accept="application/json"
+                      className="sr-only"
+                      onChange={(e) => importJson(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {savedTemplates.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-10 text-center">
+                  <Icon name="bookmark" size={22} className="mx-auto text-ink-300" />
+                  <p className="mt-2 text-sm font-semibold text-ink-800">No saved templates yet</p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    Customize a look, watermark, or AI design and save it here for reuse.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveBar(true)}
+                    className={cx(buttonClass("secondary", "sm"), "mt-3")}
+                  >
+                    Save current as template
+                  </button>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {savedTemplates.map((tpl) => {
+                    const isSelected = tpl.id === activeSavedId;
+                    const cfg = tpl.design_config as Partial<DesignConfig>;
+                    return (
+                      <li
+                        key={tpl.id}
+                        className={cx(
+                          "rounded-lg border bg-white p-3 transition-all",
+                          isSelected ? "border-ember-500 ring-2 ring-ember-500/15" : "border-line",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/10"
+                              style={{ background: cfg.accentColor || "#4a38f5" }}
+                            />
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-ink-900">{tpl.name}</p>
+                              {tpl.is_default && (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                  Default
+                                </span>
+                              )}
+                              <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-500">
+                                {tpl.mode === "html" ? "HTML" : "Visual"}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelectSaved(tpl)}
+                              className={buttonClass(isSelected ? "primary" : "secondary", "sm")}
+                            >
+                              {isSelected ? "Active" : "Load"}
+                            </button>
+                            {!tpl.is_default && !tpl.id.startsWith("local-") && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSetDefault(tpl.id)}
+                                className={buttonClass("ghost", "sm")}
+                              >
+                                Default
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(tpl.id)}
+                              aria-label={`Delete ${tpl.name}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-ink-400 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <div className="scrollbar-thin grid max-h-[520px] grid-cols-2 gap-3 overflow-y-auto pr-1.5 sm:grid-cols-3">
+              {filteredPresets.map((preset) => {
+                const active = mode === "visual" && !activeSavedId && design.presetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.tagline}
+                    onClick={() => applyPreset(preset.id)}
+                    className={cx(
+                      "group relative flex flex-col gap-2 rounded-lg border p-2 text-left transition-all",
+                      active
+                        ? "border-ember-500 bg-ember-50/35 ring-2 ring-ember-500/20"
+                        : "border-line bg-white hover:border-ink-300",
+                    )}
+                  >
+                    {active && (
+                      <span className="absolute right-3 top-3 z-10 grid h-4 w-4 place-items-center rounded-full bg-ember-500 text-white shadow-sm">
+                        <Icon name="check" size={10} />
+                      </span>
+                    )}
+                    <MiniThumbnail preset={preset} />
+                    <p className="truncate px-0.5 text-xs font-semibold text-ink-900">{preset.name}</p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---------------- TAB 2: CUSTOMIZE (STYLE, WATERMARK & ADVANCED MIX) ---------------- */}
+      {studioTab === "customize" && (
         <div className="space-y-5">
-          <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3.5">
+          {/* Section 1: Brand & Style */}
+          <div className="space-y-3.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-500">Brand &amp; Style</p>
+            <div>
+              <span className={labelClass}>Accent color</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ACCENT_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Set accent ${hex}`}
+                    onClick={() => onDesignChange({ ...design, accentColor: hex })}
+                    className={cx(
+                      "h-6 w-6 rounded-full border transition-transform hover:scale-110",
+                      design.accentColor.toLowerCase() === hex
+                        ? "ring-2 ring-ember-500 ring-offset-2"
+                        : "border-black/10",
+                    )}
+                    style={{ background: hex }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  aria-label="Custom accent color"
+                  value={design.accentColor}
+                  onChange={(e) => onDesignChange({ ...design, accentColor: e.target.value })}
+                  className="ml-1 h-7 w-9 cursor-pointer rounded border border-line bg-white p-0.5"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ds-font" className={labelClass}>Font</label>
+                <select
+                  id="ds-font"
+                  className={cx(selectClass, "h-9 text-xs")}
+                  value={design.fontFamily}
+                  onChange={(e) => onDesignChange({ ...design, fontFamily: e.target.value as FontChoice })}
+                >
+                  <option value="sans">Modern Sans</option>
+                  <option value="serif">Editorial Serif</option>
+                  <option value="mono">Technical Mono</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ds-density" className={labelClass}>Spacing</label>
+                <select
+                  id="ds-density"
+                  className={cx(selectClass, "h-9 text-xs")}
+                  value={design.density}
+                  onChange={(e) => onDesignChange({ ...design, density: e.target.value as DensityChoice })}
+                >
+                  <option value="compact">Compact</option>
+                  <option value="comfortable">Comfortable</option>
+                  <option value="spacious">Spacious</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <span className={labelClass}>Company logo (optional)</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer")}>
+                  <Icon name="upload" size={14} />
+                  {design.logoDataUrl ? "Replace logo" : "Upload logo"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    onChange={(e) => handleLogoUpload(e.target.files?.[0])}
+                  />
+                </label>
+                {design.logoDataUrl && (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={design.logoDataUrl}
+                      alt="Uploaded logo"
+                      className="h-7 w-auto rounded border border-line bg-white p-0.5"
+                    />
+                    <button
+                      type="button"
+                      className={buttonClass("ghost", "sm")}
+                      onClick={() => onDesignChange({ ...design, logoDataUrl: null })}
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Company Watermark */}
+          <div className="space-y-3 border-t border-line pt-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-700">
-                <Icon name="stamp" size={14} className="text-ember-600" />
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-500">
+                <Icon name="stamp" size={14} className="text-ink-400" />
                 Company Watermark
               </p>
               <button
@@ -749,107 +1265,13 @@ export function DesignStudioPanel({
             )}
           </div>
 
-          <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-ink-700">Theme & Branding</p>
-            <div>
-              <span className={labelClass}>Accent color</span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {ACCENT_SWATCHES.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    aria-label={`Set accent ${hex}`}
-                    onClick={() => onDesignChange({ ...design, accentColor: hex })}
-                    className={cx(
-                      "h-6 w-6 rounded-full border transition-transform hover:scale-110",
-                      design.accentColor.toLowerCase() === hex
-                        ? "ring-2 ring-ember-500 ring-offset-2"
-                        : "border-black/10",
-                    )}
-                    style={{ background: hex }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  aria-label="Custom accent color"
-                  value={design.accentColor}
-                  onChange={(e) => onDesignChange({ ...design, accentColor: e.target.value })}
-                  className="ml-1 h-7 w-9 cursor-pointer rounded border border-line bg-white p-0.5"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="ds-font" className={labelClass}>Font</label>
-                <select
-                  id="ds-font"
-                  className={cx(selectClass, "h-9 text-xs")}
-                  value={design.fontFamily}
-                  onChange={(e) => onDesignChange({ ...design, fontFamily: e.target.value as FontChoice })}
-                >
-                  <option value="sans">Modern Sans</option>
-                  <option value="serif">Editorial Serif</option>
-                  <option value="mono">Technical Mono</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="ds-density" className={labelClass}>Spacing</label>
-                <select
-                  id="ds-density"
-                  className={cx(selectClass, "h-9 text-xs")}
-                  value={design.density}
-                  onChange={(e) => onDesignChange({ ...design, density: e.target.value as DensityChoice })}
-                >
-                  <option value="compact">Compact</option>
-                  <option value="comfortable">Comfortable</option>
-                  <option value="spacious">Spacious</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <span className={labelClass}>Company logo (optional)</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer")}>
-                  <Icon name="upload" size={14} />
-                  {design.logoDataUrl ? "Replace logo" : "Upload logo"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="sr-only"
-                    onChange={(e) => handleLogoUpload(e.target.files?.[0])}
-                  />
-                </label>
-                {design.logoDataUrl && (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={design.logoDataUrl}
-                      alt="Uploaded logo"
-                      className="h-7 w-auto rounded border border-line bg-white p-0.5"
-                    />
-                    <button
-                      type="button"
-                      className={buttonClass("ghost", "sm")}
-                      onClick={() => onDesignChange({ ...design, logoDataUrl: null })}
-                    >
-                      Remove
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-ink-700">
-                Drag & Drop Sections
-              </p>
-              <span className="text-[11px] text-ink-400">Mix any of the 20 designs</span>
-            </div>
-            <ul className="space-y-2">
+          {/* Section 3: Collapsible Advanced Section Mixer */}
+          <details className="group border-t border-line pt-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-ink-500 hover:text-ink-900">
+              <span>Mix &amp; reorder sections (advanced)</span>
+              <Icon name="chevronDown" size={16} className="text-ink-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <ul className="mt-3 space-y-2">
               {design.sections.map((sec, idx) => (
                 <li
                   key={sec.id}
@@ -929,7 +1351,7 @@ export function DesignStudioPanel({
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         </div>
       )}
 
@@ -1019,119 +1441,6 @@ export function DesignStudioPanel({
         </div>
       )}
 
-      {/* ---------------- TAB 4: MY SAVED DESIGNS ---------------- */}
-      {studioTab === "saved" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-ink-500">
-              Saved permanently in your database. Set one as <strong>Default</strong> to auto-load every time you open Create Invoice.
-            </p>
-            <div className="flex gap-1.5">
-              <button type="button" onClick={exportJson} className={buttonClass("secondary", "sm")}>
-                Export JSON
-              </button>
-              <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer")}>
-                Import JSON
-                <input
-                  type="file"
-                  accept="application/json"
-                  className="sr-only"
-                  onChange={(e) => importJson(e.target.files?.[0])}
-                />
-              </label>
-            </div>
-          </div>
-
-          {savedTemplates.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-10 text-center">
-              <Icon name="bookmark" size={24} className="mx-auto text-ink-400" />
-              <p className="mt-2 text-sm font-semibold text-ink-800">No saved designs yet</p>
-              <p className="mt-1 text-xs text-ink-500">
-                Customize a template, mix sections, add a watermark, or paste HTML — then type a name above and click <strong>Save design</strong>.
-              </p>
-            </div>
-          ) : (
-            <ul className="space-y-2.5">
-              {savedTemplates.map((tpl) => {
-                const isSelected = tpl.id === activeSavedId;
-                const cfg = tpl.design_config as Partial<DesignConfig>;
-                return (
-                  <li
-                    key={tpl.id}
-                    className={cx(
-                      "rounded-lg border bg-white p-3 transition-all",
-                      isSelected ? "border-ember-500 ring-2 ring-ember-500/15" : "border-line",
-                    )}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className="h-4 w-4 shrink-0 rounded-full border border-black/10"
-                          style={{ background: cfg.accentColor || "#4a38f5" }}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold text-ink-900">{tpl.name}</p>
-                            {tpl.is_default && (
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                                Default
-                              </span>
-                            )}
-                            <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-500">
-                              {tpl.mode === "html" ? "HTML" : "Visual"}
-                            </span>
-                            {cfg.watermark?.enabled && (
-                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-                                WM
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onSelectSaved(tpl)}
-                          className={buttonClass(isSelected ? "primary" : "secondary", "sm")}
-                        >
-                          {isSelected ? "Active" : "Load"}
-                        </button>
-                        {isSelected && (
-                          <button
-                            type="button"
-                            onClick={() => void handleOverwrite(tpl.id)}
-                            className={buttonClass("secondary", "sm")}
-                          >
-                            Update
-                          </button>
-                        )}
-                        {!tpl.is_default && !tpl.id.startsWith("local-") && (
-                          <button
-                            type="button"
-                            onClick={() => void handleSetDefault(tpl.id)}
-                            className={buttonClass("ghost", "sm")}
-                          >
-                            Set default
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(tpl.id)}
-                          aria-label={`Delete ${tpl.name}`}
-                          className="grid h-8 w-8 place-items-center rounded-md text-ink-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Icon name="trash" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
     </div>
   );
 }

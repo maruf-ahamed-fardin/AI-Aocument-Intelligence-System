@@ -68,6 +68,7 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
   /* Type scale: 15px body on phones (easier to read at arm's length), 14px on desktop (denser tool UI). */
   body {
@@ -75,6 +76,7 @@
     line-height: 1.55;
     font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
+    overflow-x: clip;
   }
   h1,
   h2,
@@ -164,7 +166,7 @@
   .scrollbar-thin::-webkit-scrollbar-corner {
     background: transparent;
   }
-  @supports not selector(::-webkit-scrollbar) {
+  @supports (-moz-user-select: none) {
     .scrollbar-thin {
       scrollbar-width: thin;
       scrollbar-color: var(--color-ink-200) transparent;

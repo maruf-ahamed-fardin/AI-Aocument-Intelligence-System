@@ -99,7 +99,7 @@ function NavList({ pathname, onNavigate }: { pathname: string | null; onNavigate
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cx(
-                "group flex h-10 items-center lg:h-9 gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors",
+                "group flex h-11 items-center lg:h-9 gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors",
                 active
                   ? "bg-white text-ink-900 shadow-[0_1px_2px_rgb(28_28_28/0.06)] ring-1 ring-black/[0.06]"
                   : "text-ink-600 hover:bg-side-hover hover:text-ink-900",
@@ -291,28 +291,37 @@ function MobileNav() {
             aria-label="Open menu"
             aria-expanded={open}
             aria-controls="mobile-sidebar"
-            className="relative grid h-10 w-10 place-items-center rounded-lg text-ink-700 transition-colors hover:bg-side-hover active:bg-side-hover"
+            className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink-700 transition-colors hover:bg-side-hover active:bg-side-hover"
           >
             <Icon name="menu" size={21} />
             {review > 0 && (
               <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-side" />
             )}
           </button>
-          <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <LogoMark size={28} />
+          <Link href="/" className="flex min-w-0 flex-1 items-center justify-center gap-2">
+            <LogoMark size={26} />
             <span className="truncate font-display text-[15px] font-bold tracking-tight text-ink-900">{BRAND.name}</span>
+            <span title={HEALTH_TEXT[state]} className="inline-flex shrink-0 items-center">
+              <span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", HEALTH_DOT[state])} />
+              <span className="sr-only">{HEALTH_TEXT[state]}</span>
+            </span>
           </Link>
-          <span className="grid h-9 w-6 place-items-center" title={HEALTH_TEXT[state]}>
-            <span aria-hidden className={cx("h-2 w-2 rounded-full", HEALTH_DOT[state])} />
-            <span className="sr-only">{HEALTH_TEXT[state]}</span>
-          </span>
-          <Link
-            href="/#upload"
-            aria-label="New upload"
-            className="grid h-9 w-9 place-items-center rounded-lg bg-ink-900 text-white shadow-sm active:bg-ink-800"
-          >
-            <Icon name="plus" size={18} />
-          </Link>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              href="/search"
+              aria-label="Search invoices"
+              className="grid h-9 w-9 place-items-center rounded-lg text-ink-600 transition-colors hover:bg-side-hover active:bg-side-hover"
+            >
+              <Icon name="search" size={18} />
+            </Link>
+            <Link
+              href="/#upload"
+              aria-label="New upload"
+              className="grid h-9 w-9 place-items-center rounded-lg bg-ink-900 text-white shadow-sm active:bg-ink-800"
+            >
+              <Icon name="plus" size={18} />
+            </Link>
+          </div>
         </div>
       </header>
 

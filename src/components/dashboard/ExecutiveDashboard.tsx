@@ -144,13 +144,13 @@ function SpendChart({
             <span className="text-ink-500">({activePt.d.invoice_count} inv)</span>
           </div>
         ) : (
-          <span className="text-ink-400">Move cursor across months to inspect exact Decimal totals</span>
+          <span className="text-ink-400">Tap or hover months to inspect exact Decimal totals</span>
         )}
       </div>
 
       {/* Crisp monochrome + electric indigo SVG canvas */}
-      <div className="w-full overflow-x-auto">
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full min-w-[380px]" role="img" aria-label="Monthly spend trend">
+      <div className="scrollbar-thin w-full overflow-x-auto">
+        <svg viewBox={`0 0 ${w} ${h}`} className={cx("h-auto w-full", data.length > 6 && "min-w-[420px]")} role="img" aria-label="Monthly spend trend">
           <defs>
             <linearGradient id="deskAreaTint" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#4a38f5" stopOpacity="0.18" />
@@ -208,6 +208,7 @@ function SpendChart({
                     key={p.d.month}
                     onMouseEnter={() => setHovered(i)}
                     onMouseLeave={() => setHovered(null)}
+                    onClick={() => setHovered((h) => (h === i ? null : i))}
                     className="cursor-pointer"
                   >
                     <rect x={p.x - slotW / 2} y={0} width={slotW} height={h} fill="transparent" />
@@ -248,6 +249,7 @@ function SpendChart({
                   key={p.d.month}
                   onMouseEnter={() => setHovered(i)}
                   onMouseLeave={() => setHovered(null)}
+                  onClick={() => setHovered((h) => (h === i ? null : i))}
                   className="cursor-pointer"
                 >
                   <rect x={p.x - slotW / 2} y={0} width={slotW} height={h} fill="transparent" />
@@ -284,15 +286,15 @@ function SpendChart({
       </div>
 
       {/* Integrated bottom telemetry strip */}
-      <div className="grid grid-cols-3 divide-x divide-line border-t border-line pt-3.5 text-xs">
-        <div className="pr-3">
+      <div className="grid grid-cols-2 gap-3 border-t border-line pt-3.5 text-xs sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line">
+        <div className="col-span-2 border-b border-line pb-2.5 sm:col-span-1 sm:border-b-0 sm:pb-0 sm:pr-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-ink-400">Peak Month</p>
           <p className="num mt-1 truncate font-display text-sm font-bold text-ink-900">
             {peakItem ? `${peakItem.month}` : "—"}
           </p>
           {peakItem && <p className="num text-[11px] text-ink-500">{peakItem.currency} {groupDigits(peakItem.total)}</p>}
         </div>
-        <div className="px-3">
+        <div className="sm:px-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-ink-400">Monthly Avg</p>
           <p className="num mt-1 font-display text-sm font-bold text-ink-900">
             {groupDigits(avgNum.toFixed(0))}
@@ -300,7 +302,7 @@ function SpendChart({
           </p>
           <p className="text-[11px] text-ink-500">across {data.length} mo</p>
         </div>
-        <div className="pl-3">
+        <div className="sm:pl-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-ink-400">Currencies</p>
           <p className="num mt-1 font-display text-sm font-bold text-ink-900">{totalCurrencies}</p>
           <p className="text-[11px] text-ink-500">strictly isolated</p>
@@ -347,7 +349,7 @@ function BreakdownRing({ slices, centerLabel }: { slices: DonutSlice[]; centerLa
   const centerPct = active ? Math.round((active.value / total) * 100) : 100;
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
       <div className="relative grid h-[168px] w-[168px] shrink-0 place-items-center">
         <svg
           viewBox="0 0 160 160"
@@ -391,6 +393,7 @@ function BreakdownRing({ slices, centerLabel }: { slices: DonutSlice[]; centerLa
               )}
               onMouseEnter={() => setHovered(idx)}
               onMouseLeave={() => setHovered(null)}
+              onClick={() => setHovered((h) => (h === idx ? null : idx))}
             />
           ))}
         </svg>
@@ -416,6 +419,7 @@ function BreakdownRing({ slices, centerLabel }: { slices: DonutSlice[]; centerLa
               key={slice.label}
               onMouseEnter={() => setHovered(idx)}
               onMouseLeave={() => setHovered(null)}
+              onClick={() => setHovered((h) => (h === idx ? null : idx))}
               className={cx(
                 "cursor-pointer rounded-md border px-2.5 py-2 transition-all duration-150",
                 isHovered
@@ -603,7 +607,7 @@ export function ExecutiveDashboard() {
         title="Dashboard"
         description="Financial spend, AI extraction accuracy, and AP verification across your workspace."
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <button
               type="button"
               className={buttonClass("secondary", "sm")}
@@ -626,13 +630,13 @@ export function ExecutiveDashboard() {
             <Link href="/create" className={buttonClass("accent", "sm")}>
               <Icon name="filePlus" size={14} /> Create
             </Link>
-          </>
+          </div>
         }
       />
 
       {/* Sleek Borderless Filter Strip */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="relative z-20 flex flex-col gap-2.5 border-b border-line pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex w-full items-center justify-between gap-2 sm:order-1 sm:w-auto">
           <CurrencyPicker
             size="sm"
             allowAll
@@ -641,8 +645,37 @@ export function ExecutiveDashboard() {
             onChange={setCurrency}
             activeCounts={activeCounts}
           />
+          <div className="flex items-center gap-2 sm:hidden">
+            {(dateFrom || dateTo || currency !== defaultCurrency) && (
+              <button
+                type="button"
+                className="text-xs font-medium text-ink-500 transition hover:text-ink-900"
+                onClick={() => {
+                  setDateFrom("");
+                  setDateTo("");
+                  setDatePreset("all");
+                  setPickedCurrency(null);
+                }}
+              >
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={res.reload}
+              aria-label="Refresh dashboard"
+              title="Refresh dashboard"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-line-strong bg-white text-ink-600 transition hover:bg-ink-50 hover:text-ink-900"
+            >
+              <Icon name="refresh" size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex w-full flex-col gap-2.5 sm:order-2 sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center">
           <Segmented<"all" | "30d" | "90d" | "ytd" | "custom">
             size="sm"
+            fullWidth
             label="Date range preset"
             value={datePreset}
             onChange={(preset) => {
@@ -676,28 +709,28 @@ export function ExecutiveDashboard() {
             ]}
           />
           {datePreset === "custom" && (
-            <div className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 text-xs transition focus-within:border-ember-500 focus-within:ring-2 focus-within:ring-ember-500/15">
+            <div className="grid w-full grid-cols-2 items-center gap-2 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs transition focus-within:border-ember-500 focus-within:ring-2 focus-within:ring-ember-500/15 sm:inline-flex sm:h-8 sm:w-auto sm:gap-1.5 sm:py-0">
               <input
                 type="date"
                 aria-label="Date from"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-[116px] bg-transparent font-mono text-xs text-ink-800 outline-none"
+                className="w-full min-w-0 bg-transparent font-mono text-xs text-ink-800 outline-none sm:w-[116px]"
               />
-              <span aria-hidden className="text-ink-300">–</span>
+              <span aria-hidden className="hidden text-ink-300 sm:inline">–</span>
               <input
                 type="date"
                 aria-label="Date to"
                 min={dateFrom || undefined}
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-[116px] bg-transparent font-mono text-xs text-ink-800 outline-none"
+                className="w-full min-w-0 bg-transparent font-mono text-xs text-ink-800 outline-none sm:w-[116px]"
               />
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-2 sm:order-3 sm:flex">
           {(dateFrom || dateTo || currency !== defaultCurrency) && (
             <button
               type="button"
@@ -735,14 +768,14 @@ export function ExecutiveDashboard() {
             style={{ animationDelay: "50ms" }}
           >
             {/* Left Pane: Total Spend + Animated Chart */}
-            <div className="p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="p-4 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div>
                   <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-ember-500" />
                     Tracked Spend {activeCur ? `· ${activeCur}` : ""}
                   </p>
-                  <p className="num mt-1.5 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
+                  <p className="num mt-1.5 font-display text-[1.85rem] font-bold leading-tight tracking-tight text-ink-900 sm:text-4xl">
                     {activeTotal ? (
                       <>
                         <span className="mr-1 text-2xl font-semibold text-ink-400 sm:text-3xl">{activeCurMeta.symbol}</span>
@@ -813,9 +846,9 @@ export function ExecutiveDashboard() {
             </div>
 
             {/* Right Pane: Vertical KPI Telemetry Rail */}
-            <div className="divide-y divide-line border-t border-line bg-paper/35 lg:border-l lg:border-t-0">
+            <div className="grid grid-cols-1 divide-y divide-line border-t border-line bg-paper/35 sm:grid-cols-2 sm:gap-px sm:divide-y-0 sm:bg-line lg:grid-cols-1 lg:gap-0 lg:divide-y lg:border-l lg:border-t-0 lg:bg-paper/35">
               {/* Row 1: Pipeline */}
-              <div className="flex items-center justify-between gap-4 p-5 transition-colors hover:bg-paper/70">
+              <div className="flex items-center justify-between gap-4 bg-white/90 p-4 transition-colors hover:bg-paper/70 sm:bg-paper/35 sm:p-5">
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
                     <Icon name="inbox" size={14} className="text-ink-500" />
@@ -845,7 +878,7 @@ export function ExecutiveDashboard() {
               </div>
 
               {/* Row 2: Auto-Pass Arc */}
-              <div className="flex items-center justify-between gap-4 p-5 transition-colors hover:bg-paper/70">
+              <div className="flex items-center justify-between gap-4 bg-white/90 p-4 transition-colors hover:bg-paper/70 sm:bg-paper/35 sm:p-5">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
                     <Icon name="checkCircle" size={14} className="text-emerald-600" />
@@ -866,7 +899,7 @@ export function ExecutiveDashboard() {
               {/* Row 3: AP Match Guard */}
               <Link
                 href="/cross-verify"
-                className="group flex items-center justify-between gap-4 p-5 transition-colors hover:bg-paper/70"
+                className="group flex items-center justify-between gap-4 bg-white/90 p-4 transition-colors hover:bg-paper/70 sm:bg-paper/35 sm:p-5"
               >
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
@@ -895,7 +928,7 @@ export function ExecutiveDashboard() {
               </Link>
 
               {/* Row 4: Pipeline Latency */}
-              <div className="p-5 transition-colors hover:bg-paper/70">
+              <div className="bg-white/90 p-4 transition-colors hover:bg-paper/70 sm:bg-paper/35 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-400">
                     <Icon name="pulse" size={14} className="text-tide-600" />
@@ -1132,82 +1165,118 @@ export function ExecutiveDashboard() {
                 {filteredRecent.length === 0 ? (
                   <EmptyState icon="file" compact title="No invoices match this filter" />
                 ) : (
-                  <div className="scrollbar-thin overflow-x-auto">
-                    <table className="w-full min-w-[760px] text-sm">
-                      <thead className="bg-ink-50/50 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
-                        <tr className="border-b border-line">
-                          <th scope="col" className="py-2.5 pl-5 pr-3 font-semibold">Invoice #</th>
-                          <th scope="col" className="px-3 py-2.5 font-semibold">Supplier</th>
-                          <th scope="col" className="hidden px-3 py-2.5 font-semibold lg:table-cell">Customer</th>
-                          <th scope="col" className="px-3 py-2.5 font-semibold">Role</th>
-                          <th scope="col" className="px-3 py-2.5 font-semibold">Date</th>
-                          <th scope="col" className="px-3 py-2.5 text-right font-semibold">Total</th>
-                          <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
-                          <th scope="col" className="py-2.5 pr-5 text-right font-semibold">Issues</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line">
-                        {filteredRecent.map((inv) => (
-                          <tr key={inv.id} className="group transition-colors hover:bg-ink-50/70">
-                            <td className="py-3 pl-5 pr-3">
-                              <Link
-                                href={`/documents/${inv.document_id}`}
-                                className="font-semibold text-ink-900 group-hover:text-ember-700 hover:underline"
-                              >
-                                {inv.invoice_number ?? inv.filename}
-                              </Link>
-                            </td>
-                            <td className="max-w-44 truncate px-3 py-3 text-ink-700">{inv.supplier_name ?? "—"}</td>
-                            <td className="hidden max-w-44 truncate px-3 py-3 text-ink-500 lg:table-cell">{inv.customer_name ?? "—"}</td>
-                            <td className="px-3 py-3"><Badge value={inv.doc_role} /></td>
-                            <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-ink-500">{formatDate(inv.invoice_date)}</td>
-                            <td className="px-3 py-3 text-right">
-                              <Money amount={inv.total} currency={inv.currency} className="font-semibold text-ink-900" />
-                            </td>
-                            <td className="px-3 py-3"><Badge value={inv.status} /></td>
-                            <td className="num py-3 pr-5 text-right">
-                              {inv.issue_count > 0 ? (
-                                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
-                                  {inv.issue_count}
-                                </span>
-                              ) : (
-                                <span className="text-ink-300">0</span>
-                              )}
-                            </td>
+                  <>
+                    {/* Mobile tappable card list */}
+                    <ul className="divide-y divide-line md:hidden">
+                      {filteredRecent.map((inv) => (
+                        <li key={inv.id} className="relative px-4 py-3.5 transition-colors active:bg-ink-50">
+                          <div className="flex items-start justify-between gap-3">
+                            <Link
+                              href={`/documents/${inv.document_id}`}
+                              className="min-w-0 truncate text-[14px] font-semibold text-ink-900 after:absolute after:inset-0 after:content-['']"
+                            >
+                              {inv.invoice_number ?? inv.filename}
+                            </Link>
+                            <Money amount={inv.total} currency={inv.currency} className="shrink-0 text-[14px] font-semibold text-ink-900" />
+                          </div>
+                          <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-ink-500">
+                            <span className="truncate">{inv.supplier_name ?? "—"}</span>
+                            <span aria-hidden className="text-ink-300">·</span>
+                            <span className="shrink-0 font-mono">{formatDate(inv.invoice_date)}</span>
+                          </p>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <Badge value={inv.doc_role} />
+                            <Badge value={inv.status} />
+                            {inv.issue_count > 0 && (
+                              <span className="num rounded bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                                {inv.issue_count} issue{inv.issue_count === 1 ? "" : "s"}
+                              </span>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Desktop table */}
+                    <div className="scrollbar-thin hidden overflow-x-auto md:block">
+                      <table className="w-full min-w-[760px] text-sm">
+                        <thead className="bg-ink-50/50 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+                          <tr className="border-b border-line">
+                            <th scope="col" className="py-2.5 pl-5 pr-3 font-semibold">Invoice #</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Supplier</th>
+                            <th scope="col" className="hidden px-3 py-2.5 font-semibold lg:table-cell">Customer</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Role</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Date</th>
+                            <th scope="col" className="px-3 py-2.5 text-right font-semibold">Total</th>
+                            <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+                            <th scope="col" className="py-2.5 pr-5 text-right font-semibold">Issues</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {filteredRecent.map((inv) => (
+                            <tr key={inv.id} className="group transition-colors hover:bg-ink-50/70">
+                              <td className="py-3 pl-5 pr-3">
+                                <Link
+                                  href={`/documents/${inv.document_id}`}
+                                  className="font-semibold text-ink-900 group-hover:text-ember-700 hover:underline"
+                                >
+                                  {inv.invoice_number ?? inv.filename}
+                                </Link>
+                              </td>
+                              <td className="max-w-44 truncate px-3 py-3 text-ink-700">{inv.supplier_name ?? "—"}</td>
+                              <td className="hidden max-w-44 truncate px-3 py-3 text-ink-500 lg:table-cell">{inv.customer_name ?? "—"}</td>
+                              <td className="px-3 py-3"><Badge value={inv.doc_role} /></td>
+                              <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-ink-500">{formatDate(inv.invoice_date)}</td>
+                              <td className="px-3 py-3 text-right">
+                                <Money amount={inv.total} currency={inv.currency} className="font-semibold text-ink-900" />
+                              </td>
+                              <td className="px-3 py-3"><Badge value={inv.status} /></td>
+                              <td className="num py-3 pr-5 text-right">
+                                {inv.issue_count > 0 ? (
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                                    {inv.issue_count}
+                                  </span>
+                                ) : (
+                                  <span className="text-ink-300">0</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </Card>
             </>
           )}
 
           {/* Section 4 — Clean Theme-Native Studio & Directory Strip */}
-          <div className="dash-enter flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-line bg-white px-5 py-4 shadow-[var(--shadow-card)]">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <span className="inline-flex items-center gap-2 font-semibold text-ink-900">
+          <div className="dash-enter flex flex-col gap-3.5 rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1.5">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink-900">
                 <Icon name="layout" size={16} className="text-ember-600" />
                 Invoice Studio
               </span>
-              <span className="num text-xs text-ink-500">
-                <strong className="font-semibold text-ink-900">20</strong> templates + <strong className="font-semibold text-ink-900">{ds?.saved_templates ?? 0}</strong> saved
-              </span>
-              <span className="num inline-flex items-center gap-1.5 text-xs text-ink-500">
-                <Icon name="building" size={13} className="text-ink-400" />
-                <strong className="font-semibold text-ink-900">{ds?.saved_suppliers ?? 0}</strong> suppliers
-              </span>
-              <span className="num inline-flex items-center gap-1.5 text-xs text-ink-500">
-                <Icon name="building" size={13} className="text-ink-400" />
-                <strong className="font-semibold text-ink-900">{ds?.saved_customers ?? 0}</strong> clients
-              </span>
-              <span className="num inline-flex items-center gap-1.5 text-xs text-ink-500">
-                <Icon name="package" size={13} className="text-ink-400" />
-                <strong className="font-semibold text-ink-900">{ds?.catalog_items ?? 0}</strong> catalog items
-              </span>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-ink-500 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5">
+                <span className="num">
+                  <strong className="font-semibold text-ink-900">20</strong> templates + <strong className="font-semibold text-ink-900">{ds?.saved_templates ?? 0}</strong> saved
+                </span>
+                <span className="num inline-flex items-center gap-1.5">
+                  <Icon name="building" size={13} className="shrink-0 text-ink-400" />
+                  <strong className="font-semibold text-ink-900">{ds?.saved_suppliers ?? 0}</strong> suppliers
+                </span>
+                <span className="num inline-flex items-center gap-1.5">
+                  <Icon name="building" size={13} className="shrink-0 text-ink-400" />
+                  <strong className="font-semibold text-ink-900">{ds?.saved_customers ?? 0}</strong> clients
+                </span>
+                <span className="num inline-flex items-center gap-1.5">
+                  <Icon name="package" size={13} className="shrink-0 text-ink-400" />
+                  <strong className="font-semibold text-ink-900">{ds?.catalog_items ?? 0}</strong> catalog items
+                </span>
+              </div>
             </div>
-            <Link href="/create" className={buttonClass("secondary", "sm")}>
+            <Link href="/create" className={cx(buttonClass("secondary", "sm"), "w-full sm:w-auto")}>
               Open Studio <Icon name="arrowRight" size={14} />
             </Link>
           </div>

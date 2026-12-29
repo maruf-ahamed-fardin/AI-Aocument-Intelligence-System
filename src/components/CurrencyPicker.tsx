@@ -126,7 +126,7 @@ export function CurrencyPicker({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 top-[calc(100%+6px)] z-50 w-[268px] overflow-hidden rounded-lg border border-line-strong bg-white shadow-[var(--shadow-raised)]"
+          className="absolute left-0 top-[calc(100%+6px)] z-50 w-[min(288px,calc(100vw-1.75rem))] overflow-hidden rounded-lg border border-line-strong bg-white shadow-[var(--shadow-raised)]"
         >
           <div className="border-b border-line p-2">
             <div className="relative">
@@ -137,7 +137,7 @@ export function CurrencyPicker({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search BDT, USD, Taka, Euro…"
-                className="h-8 w-full rounded-md border border-line bg-paper/70 pl-8 pr-7 text-xs text-ink-900 placeholder:text-ink-400 focus:border-ember-500 focus:bg-white focus:outline-none"
+                className="h-9 w-full rounded-md border border-line bg-paper/70 pl-8 pr-7 text-xs text-ink-900 placeholder:text-ink-400 focus:border-ember-500 focus:bg-white focus:outline-none sm:h-8"
               />
               {query && (
                 <button
@@ -159,7 +159,7 @@ export function CurrencyPicker({
                   type="button"
                   onClick={() => pick("")}
                   className={cx(
-                    "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+                    "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-2.5 text-left text-xs transition-colors sm:py-2",
                     value === "" ? "bg-ember-50 font-semibold text-ember-800" : "text-ink-700 hover:bg-ink-50",
                   )}
                 >
@@ -179,7 +179,7 @@ export function CurrencyPicker({
                     onClick={() => saveAsDefault("")}
                     title="Save All currencies as default"
                     aria-label="Set All currencies as default"
-                    className="hidden shrink-0 rounded px-1.5 py-1 text-[10px] font-semibold text-ink-400 transition hover:bg-ember-50 hover:text-ember-700 group-hover:inline-flex"
+                    className="inline-flex shrink-0 rounded px-1.5 py-1 text-[10px] font-semibold text-ink-400 transition hover:bg-ember-50 hover:text-ember-700 sm:hidden sm:group-hover:inline-flex"
                   >
                     Set
                   </button>
@@ -200,7 +200,7 @@ export function CurrencyPicker({
                       type="button"
                       onClick={() => pick(c.code)}
                       className={cx(
-                        "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+                        "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2.5 py-2.5 text-left text-xs transition-colors sm:py-2",
                         isSelected ? "bg-ember-50 font-semibold text-ember-800" : "text-ink-700 hover:bg-ink-50",
                       )}
                     >
@@ -231,7 +231,7 @@ export function CurrencyPicker({
                         onClick={() => saveAsDefault(c.code)}
                         title={`Save ${c.code} as default`}
                         aria-label={`Set ${c.code} as default currency`}
-                        className="hidden shrink-0 rounded px-1.5 py-1 text-[10px] font-semibold text-ink-400 transition hover:bg-ember-50 hover:text-ember-700 group-hover:inline-flex"
+                        className="inline-flex shrink-0 rounded px-1.5 py-1 text-[10px] font-semibold text-ink-400 transition hover:bg-ember-50 hover:text-ember-700 sm:hidden sm:group-hover:inline-flex"
                       >
                         Set
                       </button>

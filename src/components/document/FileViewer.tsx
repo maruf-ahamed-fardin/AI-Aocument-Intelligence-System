@@ -15,7 +15,7 @@ function viewerKind(doc: DocumentOut): "pdf" | "image" | "none" {
   return "none"; // TIFF and spreadsheets: show extracted text instead
 }
 
-const VIEW_HEIGHT = "h-[72vh] min-h-[560px] sm:h-[min(84vh,960px)]";
+const VIEW_HEIGHT = "h-[56vh] min-h-[380px] sm:h-[min(84vh,960px)] sm:min-h-[560px]";
 
 type PdfViewMode = "fit" | "width" | "toolbar";
 
@@ -65,7 +65,7 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
   if (kind === "pdf") {
     return (
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-ink-50/60 px-2.5 py-1.5 text-xs">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-ink-50/60 px-2.5 py-1.5 text-xs">
           <div className="flex items-center gap-1" role="group" aria-label="PDF view mode">
             {(
               [
@@ -79,7 +79,7 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
                 type="button"
                 onClick={() => setPdfView(opt.id)}
                 className={cx(
-                  "rounded-md px-2.5 py-1 font-medium transition-colors",
+                  "rounded-md px-2 py-1 font-medium transition-colors sm:px-2.5",
                   pdfView === opt.id
                     ? "bg-white text-ink-900 shadow-sm ring-1 ring-line"
                     : "text-ink-600 hover:bg-white/70 hover:text-ink-900",
@@ -96,7 +96,8 @@ function OriginalFile({ doc }: { doc: DocumentOut }) {
             title="Open PDF in a new tab"
           >
             <Icon name="external" size={13} />
-            Open full screen
+            <span className="sm:hidden">Full screen</span>
+            <span className="max-sm:hidden">Open full screen</span>
           </button>
         </div>
         <iframe

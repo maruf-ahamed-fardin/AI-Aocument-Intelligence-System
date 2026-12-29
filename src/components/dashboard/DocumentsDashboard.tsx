@@ -153,40 +153,40 @@ export function DocumentsDashboard({
         title="Documents"
         description="Upload invoices in any format. Each one is read, checked against its own numbers, and sent to you only when something needs a person."
         actions={
-          <>
-            <Link href="/dashboard" className={buttonClass("secondary")}>
-              <Icon name="barChart" size={16} />
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <Link href="/dashboard" className={buttonClass("secondary", "sm")}>
+              <Icon name="barChart" size={15} />
               <span>Dashboard</span>
             </Link>
             <button
               type="button"
-              className={buttonClass("secondary")}
+              className={buttonClass("secondary", "sm")}
               disabled={exporting !== null}
               onClick={() => void handleExport("csv")}
             >
-              <Icon name="download" size={16} />
-              <span className="max-sm:hidden">{exporting === "csv" ? "Exporting…" : "CSV"}</span>
+              <Icon name="download" size={15} />
+              <span>{exporting === "csv" ? "Exporting…" : "CSV"}</span>
             </button>
             <button
               type="button"
-              className={buttonClass("secondary")}
+              className={buttonClass("secondary", "sm")}
               disabled={exporting !== null}
               onClick={() => void handleExport("xlsx")}
             >
-              <Icon name="fileSpreadsheet" size={16} />
-              <span className="max-sm:hidden">{exporting === "xlsx" ? "Exporting…" : "Excel"}</span>
+              <Icon name="fileSpreadsheet" size={15} />
+              <span>{exporting === "xlsx" ? "Exporting…" : "Excel"}</span>
             </button>
             {failedCount > 0 && (
-              <button type="button" className={buttonClass("danger")} onClick={reprocessFailed} disabled={bulkBusy}>
-                <Icon name="refresh" size={16} />
+              <button type="button" className={buttonClass("danger", "sm")} onClick={reprocessFailed} disabled={bulkBusy}>
+                <Icon name="refresh" size={15} />
                 {bulkBusy ? "Re-queuing…" : `Retry ${failedCount} failed`}
               </button>
             )}
-            <button type="button" className={buttonClass("secondary")} onClick={refresh} aria-label="Refresh">
-              <Icon name="refresh" size={16} />
-              <span className="max-sm:hidden">Refresh</span>
+            <button type="button" className={buttonClass("secondary", "sm")} onClick={refresh} aria-label="Refresh">
+              <Icon name="refresh" size={15} />
+              <span>Refresh</span>
             </button>
-          </>
+          </div>
         }
       />
 
@@ -194,19 +194,19 @@ export function DocumentsDashboard({
       {bulkMsg && (bulkMsg.ok ? <Alert tone="success">{bulkMsg.text}</Alert> : <ErrorBox message={bulkMsg.text} />)}
 
       {reviewCount > 0 && status !== "needs_review" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-amber-200 bg-gradient-to-r from-amber-50 to-white px-5 py-4">
+        <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
           <div className="flex items-center gap-3.5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-white shadow-sm">
               <Icon name="pencil" size={19} />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="font-display font-semibold text-ink-900">
                 {reviewCount} invoice{reviewCount === 1 ? " is" : "s are"} waiting for your review
               </p>
               <p className="text-sm text-ink-500">A number didn&apos;t add up, a field was missing, or the AI wasn&apos;t sure.</p>
             </div>
           </div>
-          <button type="button" className={buttonClass("primary")} onClick={() => filterBy("needs_review")}>
+          <button type="button" className={cx(buttonClass("primary"), "w-full sm:w-auto")} onClick={() => filterBy("needs_review")}>
             Review now <Icon name="arrowRight" size={16} />
           </button>
         </div>
@@ -257,12 +257,12 @@ export function DocumentsDashboard({
           <div className="border-b border-line px-3">
             <FilterTabs<StatusFilter> label="Filter by status" value={status} onChange={filterBy} options={statusOptions} />
           </div>
-          <div className="flex flex-col gap-2 border-b border-line bg-paper/50 px-5 py-3 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 border-b border-line bg-paper/50 px-3.5 py-3 sm:flex-row sm:items-center sm:px-5">
             <div className="relative flex-1 sm:max-w-xs">
               <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
                 aria-label="Filter by file name"
-                className={`${inputClass} h-9 bg-white pl-9`}
+                className={`${inputClass} h-10 bg-white pl-9 sm:h-9`}
                 value={query}
                 maxLength={200}
                 placeholder="Search file names…"
@@ -274,7 +274,7 @@ export function DocumentsDashboard({
             </div>
             <select
               aria-label="Filter by file type"
-              className={`${selectClass} h-9 sm:w-36`}
+              className={`${selectClass} h-10 sm:h-9 sm:w-36`}
               value={fileType}
               onChange={(e) => {
                 setFileType(e.target.value);
@@ -341,7 +341,7 @@ export function DocumentsDashboard({
             <>
               <DocumentsTable docs={docs.data.items} />
               {total > PAGE_SIZE && (
-                <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-ink-500">
+                <div className="flex flex-col items-center gap-2.5 border-t border-line px-4 py-3 text-xs text-ink-500 sm:flex-row sm:justify-between sm:px-5">
                   <span className="num">
                     {offset + 1}–{offset + docs.data.items.length} of {total}
                   </span>

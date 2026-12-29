@@ -95,13 +95,13 @@ export function PageHeader({ eyebrow, title, description, actions }: {
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0 max-w-2xl">
-        {eyebrow && <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-ember-600">{eyebrow}</p>}
-        <h1 className="text-[1.45rem] font-bold leading-tight text-ink-900 sm:text-[1.7rem]">{title}</h1>
-        {description && <p className="mt-1.5 text-sm leading-relaxed text-ink-500 sm:text-[0.95rem]">{description}</p>}
+        {eyebrow && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ember-600 sm:mb-1.5 sm:text-xs">{eyebrow}</p>}
+        <h1 className="text-[1.4rem] font-bold leading-[1.2] text-ink-900 sm:text-[1.7rem]">{title}</h1>
+        {description && <p className="mt-1 text-[13.5px] leading-relaxed text-ink-500 sm:mt-1.5 sm:text-[0.95rem]">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
     </div>
   );
 }
@@ -120,15 +120,15 @@ export function Card({ id, title, description, actions, children, className, bod
   return (
     <section id={id} className={cx("scroll-mt-20 rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)]", className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
+        <header className="flex flex-wrap items-start justify-between gap-2.5 border-b border-line px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
           <div className="min-w-0">
             {title && <h2 className="text-[0.95rem] font-semibold text-ink-900">{title}</h2>}
             {description && <p className="mt-0.5 text-xs text-ink-500">{description}</p>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
         </header>
       )}
-      <div className={cx(!flush && "p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cx(!flush && "p-3.5 sm:p-5", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -271,7 +271,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="scrollbar-none flex gap-5 overflow-x-auto overflow-y-hidden border-b border-line">
+    <div role="tablist" aria-label={label} className="scrollbar-none flex gap-4 overflow-x-auto overflow-y-hidden border-b border-line sm:gap-5">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -292,15 +292,23 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
 }
 
 /** Pill-style segmented control for a small set of exclusive options. */
-export function Segmented<T extends string>({ options, value, onChange, label, size = "md" }: {
+export function Segmented<T extends string>({ options, value, onChange, label, size = "md", fullWidth = false }: {
   options: { id: T; label: ReactNode; count?: number }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   size?: "sm" | "md";
+  fullWidth?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="scrollbar-none inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-ink-50 p-1 ring-1 ring-inset ring-ink-100">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cx(
+        "scrollbar-none max-w-full gap-1 overflow-x-auto rounded-xl bg-ink-50 p-1 ring-1 ring-inset ring-ink-100",
+        fullWidth ? "flex w-full sm:inline-flex sm:w-auto" : "inline-flex w-fit",
+      )}
+    >
       {options.map((o) => {
         const active = o.id === value;
         return (
@@ -311,8 +319,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
             aria-checked={active}
             onClick={() => onChange(o.id)}
             className={cx(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-lg font-semibold transition-all",
-              size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-[13px]",
+              "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-semibold transition-all",
+              fullWidth && "flex-1 sm:flex-initial",
+              size === "sm" ? "h-8 px-2.5 text-xs sm:h-7" : "h-9 px-3 text-[13px] sm:h-8",
               active ? "bg-white text-ink-900 shadow-[0_1px_2px_rgb(28_28_28/0.12)] ring-1 ring-ink-100" : "text-ink-500 hover:text-ink-800",
             )}
           >

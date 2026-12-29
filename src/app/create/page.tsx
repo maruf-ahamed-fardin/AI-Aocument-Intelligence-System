@@ -7,7 +7,7 @@ export default function CreateInvoicePage() {
       <PageHeader
         eyebrow="Design Studio"
         title="Create invoice"
-        description="Choose from 20 distinct designs (10 classic styles + 10 unique structural shapes), drag & mix sections, toggle company watermarks, paste custom HTML/CSS, and save your own designs permanently."
+        description="Fill in your invoice details, pick a template or generate one with AI, and download or save your A4 PDF in seconds."
       />
       <InvoiceBuilder />
     </div>

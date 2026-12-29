@@ -33,7 +33,6 @@ import {
   ErrorBox,
   inputClass,
   labelClass,
-  Segmented,
   selectClass,
   textareaClass,
 } from "@/components/ui";
@@ -155,8 +154,15 @@ export function InvoiceBuilder() {
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [showCatalogManage, setShowCatalogManage] = useState(false);
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<"studio" | "data">("studio");
-  const [mobileTab, setMobileTab] = useState<"design" | "data" | "preview">("design");
+  const [myDesignOpen, setMyDesignOpen] = useState(false);
+  const [quickSaveOpen, setQuickSaveOpen] = useState(false);
+  const [quickSaveName, setQuickSaveName] = useState("");
+  const [quickSaveDefault, setQuickSaveDefault] = useState(true);
+  const [quickSaveBusy, setQuickSaveBusy] = useState(false);
+  const myDesignRef = useRef<HTMLDivElement>(null);
+  const [leftTab, setLeftTab] = useState<"studio" | "data">("data");
+  const [mobileTab, setMobileTab] = useState<"design" | "data" | "preview">("data");
+  const [showValidation, setShowValidation] = useState(false);
   const [busy, setBusy] = useState<"download" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedDoc, setSavedDoc] = useState<UploadResult | null>(null);
@@ -204,6 +210,112 @@ export function InvoiceBuilder() {
     api.listCatalogItems().then((items) => { if (active) setCatalogItems(items); }).catch(() => {});
     return () => { active = false; };
   }, []);
+
+  // Close My Design dropdown on outside click or Escape.
+  useEffect(() => {
+    if (!myDesignOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (myDesignRef.current && !myDesignRef.current.contains(e.target as Node)) {
+        setMyDesignOpen(false);
+        setQuickSaveOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMyDesignOpen(false);
+        setQuickSaveOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [myDesignOpen]);
+
+  const activeSaved = savedTemplates.find((t) => t.id === activeSavedId) ?? null;
+
+  function persistLocalBackup(items: SavedTemplateOut[]) {
+    try {
+      localStorage.setItem("docdesk-saved-invoice-designs", JSON.stringify(items));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  async function quickSaveCurrentDesign() {
+    const name = quickSaveName.trim();
+    if (!name) {
+      notify("Enter a name for your design.", "error");
+      return;
+    }
+    setQuickSaveBusy(true);
+    try {
+      const created = await api.saveTemplate({
+        name,
+        mode,
+        design_config: design as unknown as Record<string, unknown>,
+        custom_html: mode === "html" ? customHtml : customHtml || null,
+        is_default: quickSaveDefault,
+      });
+      const base = quickSaveDefault ? savedTemplates.map((t) => ({ ...t, is_default: false })) : savedTemplates;
+      const next = [created, ...base];
+      setSavedTemplates(next);
+      persistLocalBackup(next);
+      setActiveSavedId(created.id);
+      setQuickSaveName("");
+      setQuickSaveOpen(false);
+      notify(`Saved "${created.name}" to My Design.`, "success");
+    } catch {
+      const localItem: SavedTemplateOut = {
+        id: `local-${Date.now()}`,
+        name,
+        mode,
+        design_config: design as unknown as Record<string, unknown>,
+        custom_html: mode === "html" ? customHtml : customHtml || null,
+        is_default: quickSaveDefault,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      const base = quickSaveDefault ? savedTemplates.map((t) => ({ ...t, is_default: false })) : savedTemplates;
+      const next = [localItem, ...base];
+      setSavedTemplates(next);
+      persistLocalBackup(next);
+      setActiveSavedId(localItem.id);
+      setQuickSaveName("");
+      setQuickSaveOpen(false);
+      notify(`Saved "${name}" locally.`, "info");
+    } finally {
+      setQuickSaveBusy(false);
+    }
+  }
+
+  async function quickSetDefaultDesign(id: string) {
+    try {
+      await api.updateSavedTemplate(id, { is_default: true });
+      const next = savedTemplates.map((t) => ({ ...t, is_default: t.id === id }));
+      setSavedTemplates(next);
+      persistLocalBackup(next);
+      notify("Default invoice design updated.", "success");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
+
+  async function quickDeleteSavedDesign(id: string) {
+    const target = savedTemplates.find((t) => t.id === id);
+    try {
+      if (!id.startsWith("local-")) await api.deleteSavedTemplate(id);
+      const next = savedTemplates.filter((t) => t.id !== id);
+      setSavedTemplates(next);
+      persistLocalBackup(next);
+      if (activeSavedId === id) setActiveSavedId(null);
+      notify(`Deleted "${target?.name ?? "design"}".`, "info");
+    } catch (e) {
+      notify(errorMessage(e), "error");
+    }
+  }
 
   const suppliers = useMemo(() => savedParties.filter((p) => p.role === "supplier"), [savedParties]);
   const customers = useMemo(() => savedParties.filter((p) => p.role === "customer"), [savedParties]);
@@ -416,52 +528,92 @@ export function InvoiceBuilder() {
       { key: nextKey(), description: "QA & Deployment Setup", quantity: "3", unit_price: "250.00" },
     ]);
     setError(null);
+    setShowValidation(false);
     setSavedDoc(null);
-    notify("Sample invoice filled — switch templates or download PDF!", "info");
+    notify("Sample invoice filled — ready to customize or export PDF!", "info");
   }
 
   function resetAll() {
     setForm(defaultState());
     setLines([{ key: nextKey(), description: "", quantity: "1", unit_price: "0.00" }]);
     setError(null);
+    setShowValidation(false);
     setSavedDoc(null);
   }
 
-  function buildPayload(): CreateInvoicePayload | null {
+  const validationIssues = useMemo(() => {
+    const issues: { id: string; fieldId: string; shortLabel: string; message: string }[] = [];
     if (!form.invoice_number.trim()) {
-      setError("Please enter an invoice number.");
-      return null;
+      issues.push({ id: "num", fieldId: "cb-num", shortLabel: "Invoice #", message: "Enter an invoice number." });
     }
     if (!form.supplier_name.trim()) {
-      setError("Please enter the supplier (From) name.");
-      return null;
+      issues.push({ id: "sup", fieldId: "cb-sup", shortLabel: "From (Supplier)", message: "Enter your company or supplier name." });
     }
     if (!form.customer_name.trim()) {
-      setError("Please enter the customer (Bill to) name.");
-      return null;
+      issues.push({ id: "cust", fieldId: "cb-cust", shortLabel: "Bill to (Client)", message: "Enter the customer or client name." });
     }
     const validLines = lines.filter((l) => l.description.trim() !== "");
     if (validLines.length === 0) {
-      setError("Add at least one line item with a description.");
-      return null;
-    }
-    for (const l of validLines) {
-      const q = Number(l.quantity);
-      const p = Number(l.unit_price);
-      if (!Number.isFinite(q) || q <= 0) {
-        setError(`Quantity must be greater than 0 for "${l.description}".`);
-        return null;
-      }
-      if (!Number.isFinite(p) || p < 0) {
-        setError(`Unit price must be 0 or higher for "${l.description}".`);
-        return null;
+      issues.push({
+        id: "items",
+        fieldId: `li-d-${lines[0]?.key ?? 1}`,
+        shortLabel: "1 Line Item",
+        message: "Add at least one item description.",
+      });
+    } else {
+      for (const l of validLines) {
+        const q = Number(l.quantity);
+        const p = Number(l.unit_price);
+        if (!Number.isFinite(q) || q <= 0) {
+          issues.push({
+            id: `qty-${l.key}`,
+            fieldId: `li-q-${l.key}`,
+            shortLabel: "Item Qty",
+            message: `Quantity must be greater than 0 for "${l.description}".`,
+          });
+        }
+        if (!Number.isFinite(p) || p < 0) {
+          issues.push({
+            id: `price-${l.key}`,
+            fieldId: `li-p-${l.key}`,
+            shortLabel: "Unit Price",
+            message: `Unit price must be 0 or higher for "${l.description}".`,
+          });
+        }
       }
     }
     const tax = Number(form.tax_rate || "0");
     if (!Number.isFinite(tax) || tax < 0 || tax > 100) {
-      setError("Tax rate must be between 0 and 100%.");
+      issues.push({ id: "tax", fieldId: "cb-tax", shortLabel: "Tax Rate", message: "Tax rate must be between 0 and 100%." });
+    }
+    return issues;
+  }, [form.invoice_number, form.supplier_name, form.customer_name, form.tax_rate, lines]);
+
+  const issueFor = (fieldId: string) => validationIssues.find((i) => i.fieldId === fieldId);
+
+  function jumpToField(fieldId: string) {
+    setLeftTab("data");
+    setMobileTab("data");
+    setTimeout(() => {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        (el as HTMLElement).focus();
+      }
+    }, 60);
+  }
+
+  function buildPayload(): CreateInvoicePayload | null {
+    if (validationIssues.length > 0) {
+      const first = validationIssues[0];
+      setShowValidation(true);
+      setError(first.message);
+      notify(`Almost ready — ${first.message}`, "error");
+      jumpToField(first.fieldId);
       return null;
     }
+    const validLines = lines.filter((l) => l.description.trim() !== "");
+    const tax = Number(form.tax_rate || "0");
     return {
       invoice_number: form.invoice_number.trim(),
       invoice_date: form.invoice_date,
@@ -530,35 +682,118 @@ export function InvoiceBuilder() {
   }
 
   const activePreset = getPresetMeta(design.presetId);
+  const isBlankForm =
+    !form.supplier_name.trim() &&
+    !form.customer_name.trim() &&
+    lines.every((l) => !l.description.trim());
+  const ready = validationIssues.length === 0;
 
   return (
     <div className="space-y-5">
-      {/* Top toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="xl:hidden">
-          <Segmented<"design" | "data" | "preview">
-            label="Builder view"
-            value={mobileTab}
-            onChange={setMobileTab}
-            options={[
-              { id: "design", label: "Design" },
-              { id: "data", label: "Data" },
-              { id: "preview", label: "Preview" },
-            ]}
-          />
+      {/* Guided Stepper Toolbar (Desktop 2-step + Mobile 3-step) */}
+      <div className="flex flex-col gap-2.5 xl:flex-row xl:items-stretch xl:justify-between xl:gap-3">
+        {/* Mobile 3-Step Switcher */}
+        <div role="tablist" aria-label="Invoice builder steps" className="grid w-full grid-cols-3 gap-1 rounded-lg border border-line bg-ink-50/80 p-1 xl:hidden">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "data"}
+            onClick={() => setMobileTab("data")}
+            className={cx(
+              "flex h-9 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-all",
+              mobileTab === "data" ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-100" : "text-ink-500 hover:text-ink-900",
+            )}
+          >
+            <span>1. Details</span>
+            {ready ? (
+              <span aria-hidden className="h-2 w-2 rounded-full bg-emerald-500" />
+            ) : (
+              <span className="num rounded bg-amber-100 px-1 py-px text-[10px] font-bold text-amber-800">
+                {validationIssues.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "design"}
+            onClick={() => setMobileTab("design")}
+            className={cx(
+              "flex h-9 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-all",
+              mobileTab === "design" ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-100" : "text-ink-500 hover:text-ink-900",
+            )}
+          >
+            2. Design
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "preview"}
+            onClick={() => setMobileTab("preview")}
+            className={cx(
+              "flex h-9 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-all",
+              mobileTab === "preview" ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-100" : "text-ink-500 hover:text-ink-900",
+            )}
+          >
+            3. Preview
+          </button>
         </div>
-        <div className="hidden xl:block">
-          <Segmented<"studio" | "data">
-            label="Left panel"
-            value={leftTab}
-            onChange={setLeftTab}
-            options={[
-              { id: "studio", label: "Design studio" },
-              { id: "data", label: "Invoice data" },
-            ]}
-          />
+
+        {/* Desktop 2-Step Guided Stepper */}
+        <div role="tablist" aria-label="Invoice builder steps" className="hidden flex-1 gap-2.5 xl:grid xl:grid-cols-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leftTab === "data"}
+            onClick={() => setLeftTab("data")}
+            className={cx(
+              "flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-all",
+              leftTab === "data"
+                ? "border-ember-400 bg-white shadow-sm ring-2 ring-ember-500/15"
+                : "border-line bg-white/70 hover:border-line-strong hover:bg-white",
+            )}
+          >
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-ink-900">1. Invoice Details</p>
+              <p className="truncate text-xs text-ink-500">From, bill to &amp; line items</p>
+            </div>
+            {ready ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                <Icon name="check" size={12} /> Ready
+              </span>
+            ) : (
+              <span className="num shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                {validationIssues.length} required
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leftTab === "studio"}
+            onClick={() => setLeftTab("studio")}
+            className={cx(
+              "flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-all",
+              leftTab === "studio"
+                ? "border-ember-400 bg-white shadow-sm ring-2 ring-ember-500/15"
+                : "border-line bg-white/70 hover:border-line-strong hover:bg-white",
+            )}
+          >
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-ink-900">2. Design &amp; AI</p>
+              <p className="truncate text-xs text-ink-500">
+                {activeSaved ? activeSaved.name : mode === "html" ? "Custom / AI HTML" : activePreset.name}
+                {design.watermark.enabled ? " · Watermark" : ""}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-ember-50 px-2.5 py-0.5 text-[11px] font-semibold text-ember-700 ring-1 ring-inset ring-ember-200">
+              Customize
+            </span>
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center xl:shrink-0">
           <button type="button" onClick={fillSample} className={buttonClass("secondary", "sm")}>
             <Icon name="pulse" size={14} />
             Fill sample
@@ -590,7 +825,7 @@ export function InvoiceBuilder() {
         {/* Left Column: Design Studio OR Invoice Data */}
         <div className="space-y-5">
           <div className={cx(mobileTab !== "design" && "hidden", "xl:hidden")}>
-            <Card title="Design Studio" description={`Active: ${mode === "html" ? "Custom HTML" : activePreset.name}`}>
+            <Card title="Design Studio">
               <DesignStudioPanel
                 design={design}
                 onDesignChange={setDesign}
@@ -604,15 +839,35 @@ export function InvoiceBuilder() {
                 activeSavedId={activeSavedId}
                 onSelectSaved={selectSavedTemplate}
                 onActiveSavedIdChange={setActiveSavedId}
+                onViewPreview={() => setMobileTab("preview")}
               />
             </Card>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white px-3.5 py-3 shadow-[var(--shadow-card)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileTab("data");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={buttonClass("secondary", "sm")}
+              >
+                <Icon name="arrowLeft" size={14} /> Edit Details
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileTab("preview");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={buttonClass("primary", "sm")}
+              >
+                View A4 Preview <Icon name="arrowRight" size={14} />
+              </button>
+            </div>
           </div>
 
           <div className={cx("hidden", leftTab === "studio" && "xl:block")}>
-            <Card
-              title="Design Studio"
-              description={`Active: ${mode === "html" ? "Custom HTML template" : activePreset.name}${design.watermark.enabled ? " · Watermark ON" : ""}`}
-            >
+            <Card title="Design Studio">
               <DesignStudioPanel
                 design={design}
                 onDesignChange={setDesign}
@@ -637,18 +892,35 @@ export function InvoiceBuilder() {
               leftTab === "data" ? "xl:block" : "xl:hidden",
             )}
           >
+            {isBlankForm && (
+              <div className="flex flex-col gap-2.5 rounded-lg border border-ember-200 bg-ember-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs font-medium text-ink-700">
+                  Want to test quickly? Fill realistic sample data in 1 click to preview templates &amp; PDF export.
+                </p>
+                <button type="button" onClick={fillSample} className={cx(buttonClass("primary", "sm"), "shrink-0")}>
+                  <Icon name="pulse" size={14} /> Fill sample
+                </button>
+              </div>
+            )}
+
             <Card title="Invoice details">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="cb-num" className={labelClass}>Invoice number</label>
+                  <label htmlFor="cb-num" className={labelClass}>
+                    Invoice number <span className="text-red-500">*</span>
+                  </label>
                   <input
                     id="cb-num"
                     className={inputClass}
                     maxLength={128}
+                    aria-invalid={showValidation && Boolean(issueFor("cb-num"))}
                     value={form.invoice_number}
                     onChange={(e) => setField("invoice_number", e.target.value)}
                     placeholder="INV-2026-001"
                   />
+                  {showValidation && issueFor("cb-num") && (
+                    <p className="mt-1 text-xs font-medium text-red-600">{issueFor("cb-num")!.message}</p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="cb-cur" className={labelClass}>Currency</label>
@@ -718,15 +990,21 @@ export function InvoiceBuilder() {
                     )}
                   </div>
                   <div>
-                    <label htmlFor="cb-sup" className={labelClass}>From (Supplier name)</label>
+                    <label htmlFor="cb-sup" className={labelClass}>
+                      From (Supplier name) <span className="text-red-500">*</span>
+                    </label>
                     <input
                       id="cb-sup"
                       className={inputClass}
                       maxLength={512}
+                      aria-invalid={showValidation && Boolean(issueFor("cb-sup"))}
                       value={form.supplier_name}
                       onChange={(e) => setField("supplier_name", e.target.value)}
                       placeholder="Your company name"
                     />
+                    {showValidation && issueFor("cb-sup") && (
+                      <p className="mt-1 text-xs font-medium text-red-600">{issueFor("cb-sup")!.message}</p>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -801,15 +1079,21 @@ export function InvoiceBuilder() {
                     )}
                   </div>
                   <div>
-                    <label htmlFor="cb-cust" className={labelClass}>Bill to (Customer name)</label>
+                    <label htmlFor="cb-cust" className={labelClass}>
+                      Bill to (Customer name) <span className="text-red-500">*</span>
+                    </label>
                     <input
                       id="cb-cust"
                       className={inputClass}
                       maxLength={512}
+                      aria-invalid={showValidation && Boolean(issueFor("cb-cust"))}
                       value={form.customer_name}
                       onChange={(e) => setField("customer_name", e.target.value)}
                       placeholder="Client company name"
                     />
+                    {showValidation && issueFor("cb-cust") && (
+                      <p className="mt-1 text-xs font-medium text-red-600">{issueFor("cb-cust")!.message}</p>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -856,14 +1140,14 @@ export function InvoiceBuilder() {
             <Card
               title="Line items"
               actions={
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
                   <select
                     aria-label="Add item from catalog"
                     value=""
                     onChange={(e) => {
                       if (e.target.value) addCatalogLine(e.target.value);
                     }}
-                    className={cx(selectClass, "h-8 w-44 text-xs")}
+                    className={cx(selectClass, "h-9 min-w-0 flex-1 text-xs sm:h-8 sm:w-44 sm:flex-none")}
                   >
                     <option value="">+ From catalog ({catalogItems.length})…</option>
                     {catalogItems.map((it) => (
@@ -920,27 +1204,32 @@ export function InvoiceBuilder() {
                   return (
                     <div
                       key={l.key}
-                      className="grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_72px_104px_88px_68px] sm:items-end"
+                      className="grid grid-cols-2 gap-2.5 rounded-lg border border-line bg-paper/40 p-3 sm:grid-cols-[minmax(0,1fr)_72px_104px_88px_68px] sm:items-end sm:gap-2"
                     >
-                      <div>
+                      <div className="col-span-2 sm:col-span-1">
                         <label htmlFor={`li-d-${l.key}`} className={labelClass}>
-                          Description {lines.length > 1 ? `#${idx + 1}` : ""}
+                          Description {lines.length > 1 ? `#${idx + 1}` : ""}{idx === 0 && <span className="ml-0.5 text-red-500">*</span>}
                         </label>
                         <input
                           id={`li-d-${l.key}`}
-                          className={cx(inputClass, "h-9")}
+                          className={cx(inputClass, "h-10 sm:h-9")}
                           maxLength={500}
+                          aria-invalid={showValidation && Boolean(issueFor(`li-d-${l.key}`))}
                           value={l.description}
                           onChange={(e) => updateLine(l.key, "description", e.target.value)}
                           placeholder="Service or product"
                         />
+                        {showValidation && issueFor(`li-d-${l.key}`) && (
+                          <p className="mt-1 text-xs font-medium text-red-600">{issueFor(`li-d-${l.key}`)!.message}</p>
+                        )}
                       </div>
                       <div>
                         <label htmlFor={`li-q-${l.key}`} className={labelClass}>Qty</label>
                         <input
                           id={`li-q-${l.key}`}
                           inputMode="decimal"
-                          className={cx(inputClass, "num h-9 text-right")}
+                          aria-invalid={showValidation && Boolean(issueFor(`li-q-${l.key}`))}
+                          className={cx(inputClass, "num h-10 text-right sm:h-9")}
                           value={l.quantity}
                           onChange={(e) => updateLine(l.key, "quantity", e.target.value)}
                         />
@@ -950,36 +1239,39 @@ export function InvoiceBuilder() {
                         <input
                           id={`li-p-${l.key}`}
                           inputMode="decimal"
-                          className={cx(inputClass, "num h-9 text-right")}
+                          aria-invalid={showValidation && Boolean(issueFor(`li-p-${l.key}`))}
+                          className={cx(inputClass, "num h-10 text-right sm:h-9")}
                           value={l.unit_price}
                           onChange={(e) => updateLine(l.key, "unit_price", e.target.value)}
                         />
                       </div>
-                      <div className="sm:text-right">
-                        <span className={labelClass}>Amount</span>
-                        <p className="num flex h-9 items-center text-sm font-semibold text-ink-900 sm:justify-end">
-                          {amt !== null ? groupDigits(unitsToString(amt)) : "0.00"}
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void saveLineToCatalog(l)}
-                          title="Save item to catalog"
-                          aria-label={`Save line ${idx + 1} to catalog`}
-                          className="grid h-9 w-8 place-items-center rounded-lg text-ink-400 transition hover:bg-ember-50 hover:text-ember-600"
-                        >
-                          <Icon name="bookmark" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeLine(l.key)}
-                          disabled={lines.length <= 1}
-                          aria-label={`Remove line ${idx + 1}`}
-                          className="grid h-9 w-8 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                        >
-                          <Icon name="trash" size={15} />
-                        </button>
+                      <div className="col-span-2 flex items-center justify-between border-t border-line/70 pt-2 sm:contents">
+                        <div className="flex items-baseline gap-2 sm:block sm:text-right">
+                          <span className="text-xs font-semibold text-ink-500 sm:mb-1.5 sm:block sm:text-ink-600">Amount</span>
+                          <p className="num flex items-center text-sm font-semibold text-ink-900 sm:h-9 sm:justify-end">
+                            {amt !== null ? groupDigits(unitsToString(amt)) : "0.00"}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void saveLineToCatalog(l)}
+                            title="Save item to catalog"
+                            aria-label={`Save line ${idx + 1} to catalog`}
+                            className="grid h-9 w-9 place-items-center rounded-lg text-ink-400 transition hover:bg-ember-50 hover:text-ember-600 sm:w-8"
+                          >
+                            <Icon name="bookmark" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeLine(l.key)}
+                            disabled={lines.length <= 1}
+                            aria-label={`Remove line ${idx + 1}`}
+                            className="grid h-9 w-9 place-items-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30 sm:w-8"
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -992,23 +1284,27 @@ export function InvoiceBuilder() {
                   <input
                     id="cb-tax"
                     inputMode="decimal"
+                    aria-invalid={showValidation && Boolean(issueFor("cb-tax"))}
                     className={cx(inputClass, "num h-9 text-right")}
                     value={form.tax_rate}
                     onChange={(e) => setField("tax_rate", e.target.value)}
                   />
+                  {showValidation && issueFor("cb-tax") && (
+                    <p className="mt-1 text-xs font-medium text-red-600">{issueFor("cb-tax")!.message}</p>
+                  )}
                 </div>
-                <dl className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
-                  <div>
-                    <dt className="text-xs text-ink-400">Subtotal</dt>
-                    <dd className="num font-medium text-ink-800">{effectiveCurrency} {groupDigits(totals.subtotal)}</dd>
+                <dl className="grid grid-cols-3 gap-2 rounded-lg bg-paper/70 p-3 text-sm sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-x-6 sm:gap-y-1 sm:bg-transparent sm:p-0">
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-ink-400 sm:text-xs">Subtotal</dt>
+                    <dd className="num truncate text-[13px] font-medium text-ink-800 sm:text-sm">{effectiveCurrency} {groupDigits(totals.subtotal)}</dd>
                   </div>
-                  <div>
-                    <dt className="text-xs text-ink-400">Tax</dt>
-                    <dd className="num font-medium text-ink-800">{effectiveCurrency} {groupDigits(totals.tax)}</dd>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-ink-400 sm:text-xs">Tax</dt>
+                    <dd className="num truncate text-[13px] font-medium text-ink-800 sm:text-sm">{effectiveCurrency} {groupDigits(totals.tax)}</dd>
                   </div>
-                  <div>
-                    <dt className="text-xs text-ink-400">Total</dt>
-                    <dd className="num font-display text-lg font-bold text-ember-600">{effectiveCurrency} {groupDigits(totals.total)}</dd>
+                  <div className="min-w-0 text-right sm:text-left">
+                    <dt className="text-[11px] text-ink-400 sm:text-xs">Total</dt>
+                    <dd className="num truncate font-display text-base font-bold text-ember-600 sm:text-lg">{effectiveCurrency} {groupDigits(totals.total)}</dd>
                   </div>
                 </dl>
               </div>
@@ -1026,38 +1322,296 @@ export function InvoiceBuilder() {
                 placeholder="Bank details, payment terms, or thank-you message"
               />
             </Card>
-          </div>
 
-          {/* Sticky action bar docked flush to the bottom edge */}
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded-t-lg rounded-b-none border border-b-0 border-line bg-white px-3.5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(28_28_28/0.16)]">
-            <button type="button" onClick={() => printInvoiceHtml(compiledHtml)} className={buttonClass("ghost")}>
-              <Icon name="printer" size={16} />
-              Print
-            </button>
-            <button type="button" onClick={() => void handleDownload()} disabled={busy !== null} className={buttonClass("secondary")}>
-              <Icon name="download" size={16} />
-              {busy === "download" ? "Generating…" : "Download PDF"}
-            </button>
-            <button type="button" onClick={() => void handleSave()} disabled={busy !== null} className={buttonClass("accent")}>
-              <Icon name="filePlus" size={16} />
-              {busy === "save" ? "Saving…" : "Save to DocDesk"}
-            </button>
+            {/* Step 1 -> Step 2 Navigation Strip */}
+            <div className="flex flex-col gap-2.5 rounded-lg border border-line bg-white px-4 py-3 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-ink-500">
+                Next step: pick from 20 templates, add a watermark, or generate with AI.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftTab("studio");
+                  setMobileTab("design");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={cx(buttonClass("secondary", "sm"), "w-full shrink-0 sm:w-auto")}
+              >
+                Customize Design &amp; AI <Icon name="arrowRight" size={14} />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Right Column: Live A4 Preview */}
         <div className={cx("xl:sticky xl:top-6", mobileTab !== "preview" && "hidden xl:block")}>
-          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold uppercase tracking-[0.12em] text-ink-400">
-              Live A4 preview · {mode === "html" ? "Custom HTML" : activePreset.name}
-            </span>
-            {design.watermark.enabled && (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                Watermark: {design.watermark.text.trim() || form.supplier_name.trim() || "COMPANY"}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="truncate font-semibold uppercase tracking-[0.12em] text-ink-400">
+                Live A4 preview · {activeSaved ? activeSaved.name : mode === "html" ? "Custom HTML" : activePreset.name}
               </span>
-            )}
+              {design.watermark.enabled && (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                  WM: {design.watermark.text.trim() || form.supplier_name.trim() || "COMPANY"}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              <div ref={myDesignRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={myDesignOpen}
+                  onClick={() => {
+                    setMyDesignOpen((v) => !v);
+                    setQuickSaveOpen(false);
+                  }}
+                  className={cx(
+                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold transition",
+                    activeSaved || myDesignOpen
+                      ? "border-ember-300 bg-ember-50 text-ember-800"
+                      : "border-line-strong bg-white text-ink-700 hover:border-ink-300 hover:bg-ink-50",
+                  )}
+                >
+                  <Icon name="bookmark" size={12} className={activeSaved || myDesignOpen ? "text-ember-600" : "text-ink-400"} />
+                  <span>My Design</span>
+                  {savedTemplates.length > 0 && (
+                    <span className="num rounded bg-black/[0.06] px-1 text-[10px] font-bold">
+                      {savedTemplates.length}
+                    </span>
+                  )}
+                  <Icon name="chevronDown" size={12} className={cx("transition-transform", myDesignOpen && "rotate-180")} />
+                </button>
+
+                {myDesignOpen && (
+                  <div
+                    role="menu"
+                    aria-label="My saved designs"
+                    className="absolute right-0 top-[calc(100%+6px)] z-30 w-[min(288px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line-strong bg-white shadow-[var(--shadow-raised)]"
+                  >
+                    <div className="flex items-center justify-between border-b border-line bg-paper/60 px-3 py-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                        My Saved Designs
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickSaveOpen((v) => !v);
+                          if (!quickSaveName && activeSaved) setQuickSaveName(`${activeSaved.name} copy`);
+                        }}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-ember-700 transition hover:bg-ember-50"
+                      >
+                        <Icon name="plus" size={11} /> Save current
+                      </button>
+                    </div>
+
+                    {quickSaveOpen && (
+                      <div className="space-y-2 border-b border-line bg-ember-50/40 p-2.5">
+                        <input
+                          autoFocus
+                          type="text"
+                          maxLength={64}
+                          value={quickSaveName}
+                          onChange={(e) => setQuickSaveName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void quickSaveCurrentDesign();
+                            }
+                          }}
+                          placeholder="Design name (e.g. My Brand)"
+                          className={cx(inputClass, "h-8 bg-white text-xs sm:h-8")}
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink-600">
+                            <input
+                              type="checkbox"
+                              checked={quickSaveDefault}
+                              onChange={(e) => setQuickSaveDefault(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded accent-ember-600"
+                            />
+                            Set as default
+                          </label>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setQuickSaveOpen(false)}
+                              className={buttonClass("ghost", "sm")}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={quickSaveBusy}
+                              onClick={() => void quickSaveCurrentDesign()}
+                              className={buttonClass("primary", "sm")}
+                            >
+                              {quickSaveBusy ? "Saving…" : "Save"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <ul className="scrollbar-thin max-h-60 overflow-y-auto p-1">
+                      {savedTemplates.length === 0 ? (
+                        <li className="px-3 py-5 text-center text-xs text-ink-400">
+                          <p>No saved designs yet.</p>
+                          <button
+                            type="button"
+                            onClick={() => setQuickSaveOpen(true)}
+                            className="mt-2 font-semibold text-ember-600 hover:underline"
+                          >
+                            + Save current design
+                          </button>
+                        </li>
+                      ) : (
+                        savedTemplates.map((tpl) => {
+                          const isSelected = tpl.id === activeSavedId;
+                          const cfg = tpl.design_config as Partial<DesignConfig>;
+                          return (
+                            <li
+                              key={tpl.id}
+                              className={cx(
+                                "group flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors",
+                                isSelected ? "bg-ember-50" : "hover:bg-ink-50",
+                              )}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  selectSavedTemplate(tpl);
+                                  setMyDesignOpen(false);
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left"
+                              >
+                                <span
+                                  className="h-3 w-3 shrink-0 rounded-full border border-black/10"
+                                  style={{ background: cfg.accentColor || "#4a38f5" }}
+                                />
+                                <span className="truncate text-xs font-semibold text-ink-900">{tpl.name}</span>
+                                {tpl.is_default && (
+                                  <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-px text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                    Default
+                                  </span>
+                                )}
+                                {isSelected && <Icon name="check" size={13} className="ml-auto shrink-0 text-ember-600" />}
+                              </button>
+                              {!tpl.is_default && !tpl.id.startsWith("local-") && (
+                                <button
+                                  type="button"
+                                  onClick={() => void quickSetDefaultDesign(tpl.id)}
+                                  title="Set as default"
+                                  className="shrink-0 rounded px-1.5 py-1 text-[10px] font-semibold text-ink-400 transition hover:bg-white hover:text-ember-700"
+                                >
+                                  Set
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void quickDeleteSavedDesign(tpl.id)}
+                                aria-label={`Delete ${tpl.name}`}
+                                className="grid h-6 w-6 shrink-0 place-items-center rounded text-ink-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Icon name="trash" size={12} />
+                              </button>
+                            </li>
+                          );
+                        })
+                      )}
+                    </ul>
+
+                    <div className="border-t border-line bg-paper/50 p-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMyDesignOpen(false);
+                          setLeftTab("studio");
+                          setMobileTab("design");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="flex w-full items-center justify-center gap-1 rounded-md py-1.5 text-[11.5px] font-semibold text-ink-600 transition hover:bg-white hover:text-ink-900"
+                      >
+                        Open Design Studio &amp; AI <Icon name="arrowRight" size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLeftTab("data")}
+                className={cx(
+                  "hidden rounded-md px-2 py-1 text-[11px] font-semibold transition xl:inline-flex",
+                  leftTab === "data" ? "bg-ink-900 text-white" : "text-ink-500 hover:bg-ink-100 hover:text-ink-900",
+                )}
+              >
+                Edit details
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftTab("studio")}
+                className={cx(
+                  "hidden rounded-md px-2 py-1 text-[11px] font-semibold transition xl:inline-flex",
+                  leftTab === "studio" ? "bg-ink-900 text-white" : "text-ink-500 hover:bg-ink-100 hover:text-ink-900",
+                )}
+              >
+                Change design
+              </button>
+            </div>
           </div>
           <InvoicePreview html={compiledHtml} />
+        </div>
+      </div>
+
+      {/* Readiness & Action Dock (clean normal flow on mobile so zero overlap; flush sticky on desktop) */}
+      <div className="flex flex-col gap-2.5 rounded-lg border border-line-strong bg-white px-3.5 py-3 shadow-[var(--shadow-card)] lg:sticky lg:bottom-0 lg:z-20 lg:-mb-9 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:rounded-b-none lg:border-b-0 lg:bg-white/95 lg:px-4 lg:py-3 lg:shadow-[0_-10px_28px_-12px_rgb(28_28_28/0.14)] lg:backdrop-blur-md">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
+          {ready ? (
+            <>
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+              <span className="font-semibold text-emerald-700">Ready</span>
+              <span aria-hidden className="text-ink-300">·</span>
+              <span className="truncate font-mono text-ink-600">{form.invoice_number}</span>
+              <span aria-hidden className="text-ink-300">·</span>
+              <span className="num font-display text-sm font-bold text-ink-900">
+                {effectiveCurrency} {groupDigits(totals.total)}
+              </span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+              <span className="font-semibold text-amber-800">Missing:</span>
+              {validationIssues.slice(0, 4).map((issue) => (
+                <button
+                  key={issue.id}
+                  type="button"
+                  onClick={() => jumpToField(issue.fieldId)}
+                  className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-200 transition hover:bg-amber-100"
+                >
+                  + {issue.shortLabel}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 sm:flex sm:flex-wrap sm:justify-end">
+          <button type="button" onClick={() => printInvoiceHtml(compiledHtml)} className={cx(buttonClass("ghost"), "px-3 sm:px-4")}>
+            <Icon name="printer" size={16} />
+            <span className="max-sm:hidden">Print</span>
+          </button>
+          <button type="button" onClick={() => void handleDownload()} disabled={busy !== null} className={cx(buttonClass("secondary"), "px-3 sm:px-4")}>
+            <Icon name="download" size={16} />
+            <span className="sm:hidden">{busy === "download" ? "…" : "PDF"}</span>
+            <span className="max-sm:hidden">{busy === "download" ? "Generating…" : "Download PDF"}</span>
+          </button>
+          <button type="button" onClick={() => void handleSave()} disabled={busy !== null} className={cx(buttonClass("accent"), "px-3 sm:px-4")}>
+            <Icon name="filePlus" size={16} />
+            <span className="sm:hidden">{busy === "save" ? "…" : "Save"}</span>
+            <span className="max-sm:hidden">{busy === "save" ? "Saving…" : "Save Invoice"}</span>
+          </button>
         </div>
       </div>
     </div>

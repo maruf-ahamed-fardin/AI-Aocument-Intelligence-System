@@ -163,6 +163,7 @@ export default function SearchPage() {
             <Segmented<SearchMode>
               label="Search mode"
               size="sm"
+              fullWidth
               value={form.mode}
               onChange={(m) => setForm((f) => ({ ...f, mode: m }))}
               options={MODES.map((m) => ({ id: m.id, label: m.label }))}
@@ -171,8 +172,8 @@ export default function SearchPage() {
           </div>
 
           {showFilters && (
-            <div id="search-filters" className="rounded-lg border border-line bg-paper/60 p-4">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 md:grid-cols-3 xl:grid-cols-5">
+            <div id="search-filters" className="rounded-lg border border-line bg-paper/60 p-3.5 sm:p-4">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
                 <div>
                   <label htmlFor="s-supplier" className={labelClass}>Supplier</label>
                   <input id="s-supplier" className={inputClass} value={form.supplier} onChange={set("supplier")} maxLength={200} />
@@ -330,7 +331,7 @@ export default function SearchPage() {
                 ))}
               </ul>
               {res.data.total > PAGE_SIZE && (
-                <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-ink-500">
+                <div className="flex flex-col items-center gap-2.5 border-t border-line px-4 py-3 text-xs text-ink-500 sm:flex-row sm:justify-between sm:px-5">
                   <span className="num">{offset + 1}–{offset + res.data.items.length} of {res.data.total}</span>
                   <span className="flex gap-2">
                     <button type="button" className={buttonClass("secondary", "sm")} disabled={offset === 0}

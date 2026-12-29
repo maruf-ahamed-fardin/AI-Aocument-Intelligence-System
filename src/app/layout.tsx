@@ -39,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="lg:flex lg:min-h-screen">
               <Sidebar />
               <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-                <div className="mx-auto w-full max-w-[1440px] px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-10 lg:py-9">{children}</div>
+                <div className="mx-auto w-full max-w-[1440px] px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:py-9">{children}</div>
               </main>
             </div>
           </CopilotProvider>

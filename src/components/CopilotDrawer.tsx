@@ -195,7 +195,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
         aria-label="Open Ask DocDesk AI"
         aria-expanded={isOpen}
         className={cx(
-          "print-hidden group fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-30 flex items-center gap-2.5 rounded-[14px] border border-line-strong bg-white p-2 text-ink-900 shadow-[0_10px_28px_-6px_rgb(28_28_28/0.2),0_2px_6px_rgb(28_28_28/0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-ember-300 hover:shadow-[0_14px_32px_-6px_rgb(74_56_245/0.25)] active:translate-y-0 sm:pl-2 sm:pr-3.5",
+          "print-hidden group fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex items-center gap-2.5 rounded-[14px] border border-line-strong bg-white p-2 text-ink-900 shadow-[0_10px_28px_-6px_rgb(28_28_28/0.2),0_2px_6px_rgb(28_28_28/0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-ember-300 hover:shadow-[0_14px_32px_-6px_rgb(74_56_245/0.25)] active:translate-y-0 sm:bottom-6 sm:right-6 sm:pl-2 sm:pr-3.5",
           isOpen && "pointer-events-none translate-y-2 scale-95 opacity-0",
         )}
       >
@@ -224,7 +224,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
           aria-modal="true"
           aria-label="Ask DocDesk AI Copilot"
           className={cx(
-            "fixed inset-y-0 right-0 z-50 flex w-[460px] max-w-[96vw] flex-col border-l border-line bg-white shadow-2xl transition-transform duration-250 ease-out",
+            "fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-white shadow-2xl transition-transform duration-250 ease-out sm:w-[460px] sm:max-w-[94vw]",
             isOpen ? "translate-x-0" : "translate-x-full",
           )}
         >
@@ -300,7 +300,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
                     <div className="w-full space-y-3 rounded-lg border border-line bg-paper/60 p-3.5 text-[13.5px] text-ink-700">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-900">
-                          <Icon name="sparkles" size={13} className="text-ember-600" />
+                          <LogoMark size={16} />
                           DocDesk
                         </span>
                         <Chip>{m.mode === "gemini" ? "Gemini RAG" : "SQL Summary"}</Chip>
@@ -384,7 +384,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
           </div>
 
           {/* Input */}
-          <form onSubmit={onSubmit} className="border-t border-line bg-white p-3">
+          <form onSubmit={onSubmit} className="border-t border-line bg-white px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <div className="flex items-center gap-2">
               <label htmlFor="copilot-input" className="sr-only">Ask a question</label>
               <input

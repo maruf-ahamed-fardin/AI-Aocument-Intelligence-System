@@ -583,6 +583,22 @@ export interface SavedCatalogItemOut {
   updated_at: string;
 }
 
+export interface AIDesignRequest {
+  prompt: string;
+  style?: string;
+  accent_color?: string | null;
+  company_name?: string | null;
+  current_html?: string | null;
+}
+
+export interface AIDesignResponse {
+  name: string;
+  summary: string;
+  accent_color: string;
+  html: string;
+  model: string;
+}
+
 // ---------------------------------------------------------------- transport
 export class ApiError extends Error {
   constructor(
@@ -792,6 +808,8 @@ export const api = {
     request<SavedTemplateOut>("PATCH", `/api/invoice-templates/${encodeURIComponent(id)}`, { json: body }),
   deleteSavedTemplate: (id: string) =>
     request<{ deleted: string }>("DELETE", `/api/invoice-templates/${encodeURIComponent(id)}`),
+  generateAIDesign: (body: AIDesignRequest) =>
+    request<AIDesignResponse>("POST", "/api/invoice-templates/ai-design", { json: body }),
 
   search: (params: SearchParams) => request<SearchResponse>("GET", "/api/search", { query: { ...params } }),
 

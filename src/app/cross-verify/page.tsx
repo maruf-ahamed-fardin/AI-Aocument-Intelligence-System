@@ -71,28 +71,53 @@ function PairView({ pair, leftName, rightName }: { pair: CrossVerifyPair; leftNa
         </span>
       </header>
       {pair.fields.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead className="bg-ink-50/60 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
-              <tr>
-                <th scope="col" className="w-28 px-4 py-2 font-semibold sm:w-36">Field</th>
-                <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{leftName}</span></th>
-                <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{rightName}</span></th>
-                <th scope="col" className="w-36 px-4 py-2 text-right font-semibold">Result</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {pair.fields.map((f) => (
-                <tr key={f.field} className={ROW[f.status]}>
-                  <th scope="row" className="px-4 py-2 text-left text-xs font-semibold text-ink-600">{fieldLabel(f.field)}</th>
-                  <td className="px-4 py-2"><Value v={f.left} strong={f.status === "mismatch"} /></td>
-                  <td className="px-4 py-2"><Value v={f.right} strong={f.status === "mismatch"} /></td>
-                  <td className="px-4 py-2 text-right"><FieldStatus status={f.status} /></td>
+        <>
+          {/* Mobile stacked field comparison list */}
+          <ul className="divide-y divide-line md:hidden">
+            {pair.fields.map((f) => (
+              <li key={f.field} className={cx("space-y-2 px-4 py-3", ROW[f.status])}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink-700">{fieldLabel(f.field)}</span>
+                  <FieldStatus status={f.status} />
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="mb-0.5 truncate text-[10.5px] font-medium uppercase tracking-wide text-ink-400">{leftName}</p>
+                    <Value v={f.left} strong={f.status === "mismatch"} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="mb-0.5 truncate text-[10.5px] font-medium uppercase tracking-wide text-ink-400">{rightName}</p>
+                    <Value v={f.right} strong={f.status === "mismatch"} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop comparison table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="bg-ink-50/60 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <tr>
+                  <th scope="col" className="w-28 px-4 py-2 font-semibold sm:w-36">Field</th>
+                  <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{leftName}</span></th>
+                  <th scope="col" className="px-4 py-2 font-semibold"><span className="block max-w-56 truncate normal-case tracking-normal">{rightName}</span></th>
+                  <th scope="col" className="w-36 px-4 py-2 text-right font-semibold">Result</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {pair.fields.map((f) => (
+                  <tr key={f.field} className={ROW[f.status]}>
+                    <th scope="row" className="px-4 py-2 text-left text-xs font-semibold text-ink-600">{fieldLabel(f.field)}</th>
+                    <td className="px-4 py-2"><Value v={f.left} strong={f.status === "mismatch"} /></td>
+                    <td className="px-4 py-2"><Value v={f.right} strong={f.status === "mismatch"} /></td>
+                    <td className="px-4 py-2 text-right"><FieldStatus status={f.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       {pair.line_items.some((li) => li.status !== "match") && (
         <div className="border-t border-line px-4 py-3">
@@ -157,7 +182,7 @@ function ResultView({ cv, names }: { cv: CrossVerifyOut; names: Map<string, stri
             <span className="text-ink-300">· {formatDateTime(cv.created_at)}</span>
           </p>
         </div>
-        <dl className="flex gap-6 text-right">
+        <dl className="flex w-full justify-start gap-6 text-left sm:w-auto sm:text-right">
           <div><dt className="text-xs font-semibold uppercase tracking-wider text-ink-400">First</dt><dd className="num font-display text-lg font-bold">{plural(s.left_invoices, "invoice")}</dd></div>
           <div><dt className="text-xs font-semibold uppercase tracking-wider text-ink-400">Second</dt><dd className="num font-display text-lg font-bold">{plural(s.right_invoices, "invoice")}</dd></div>
         </dl>
@@ -319,7 +344,51 @@ function ThreeWayResultView({ match, names }: { match: ThreeWayMatchOut; names: 
 
       {res.line_items && res.line_items.length > 0 && (
         <div className="overflow-hidden rounded-lg border border-line bg-white">
-          <div className="overflow-x-auto">
+          {/* Mobile 3-way line item cards */}
+          <ul className="divide-y divide-line md:hidden">
+            {res.line_items.map((li, i) => (
+              <li
+                key={`${li.description}-${i}`}
+                className={cx("space-y-2.5 px-4 py-3.5", li.status === "blocked" ? "bg-red-50/60" : li.status === "variance" ? "bg-amber-50/60" : "")}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 text-[13.5px] font-semibold text-ink-900">{li.description}</p>
+                  <Badge value={li.status} />
+                </div>
+                <dl className="grid grid-cols-3 gap-2 rounded-md bg-paper/70 px-2.5 py-2 text-xs">
+                  <div>
+                    <dt className="text-[10.5px] text-ink-400">Ordered</dt>
+                    <dd className="num font-semibold text-ink-800">{li.ordered_qty ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10.5px] text-ink-400">Delivered</dt>
+                    <dd className="num font-semibold text-ink-800">{li.delivered_qty ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10.5px] text-ink-400">Billed</dt>
+                    <dd className="num font-bold text-ink-900">{li.billed_qty ?? "—"}</dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="num text-ink-600">
+                    Price: {li.po_unit_price ?? "—"} → <strong className="text-ink-900">{li.billed_unit_price ?? "—"}</strong>
+                  </span>
+                  {li.flags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {li.flags.map((flag) => (
+                        <span key={flag} className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-700">
+                          {flag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop 3-way table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="min-w-[700px] w-full text-sm">
               <thead className="bg-ink-50/60 text-left text-xs font-semibold uppercase tracking-wider text-ink-400">
                 <tr className="border-b border-line">
@@ -434,6 +503,7 @@ export default function CrossVerifyPage() {
         actions={
           <Segmented<"two_way" | "three_way">
             label="Verification mode"
+            fullWidth
             value={mode}
             onChange={(m) => {
               setMode(m);
