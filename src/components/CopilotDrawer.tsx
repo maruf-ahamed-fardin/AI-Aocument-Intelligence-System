@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -96,6 +97,8 @@ function formatInline(line: string): ReactNode[] {
 }
 
 export function CopilotProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const hideFab = pathname === "/login" || pathname?.startsWith("/share/");
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [input, setInput] = useState("");
@@ -197,6 +200,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
         className={cx(
           "print-hidden group fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex items-center gap-2.5 rounded-[14px] border border-line-strong bg-white p-2 text-ink-900 shadow-[0_10px_28px_-6px_rgb(28_28_28/0.2),0_2px_6px_rgb(28_28_28/0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-ember-300 hover:shadow-[0_14px_32px_-6px_rgb(74_56_245/0.25)] active:translate-y-0 sm:bottom-6 sm:right-6 sm:pl-2 sm:pr-3.5",
           isOpen && "pointer-events-none translate-y-2 scale-95 opacity-0",
+          hideFab && "hidden",
         )}
       >
         <span className="relative inline-flex shrink-0 transition-transform duration-200 group-hover:scale-105">

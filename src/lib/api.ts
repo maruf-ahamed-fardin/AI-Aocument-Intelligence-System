@@ -7,6 +7,26 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 const USE_PROXY = process.env.NEXT_PUBLIC_USE_API_PROXY === "true";
 const API_KEY = USE_PROXY ? "" : process.env.NEXT_PUBLIC_API_KEY || "";
+const AUTH_TOKEN_KEY = "docdesk-auth-token";
+
+export function getAuthToken(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 // ---------------------------------------------------------------- enums
 export type FileType = "pdf" | "image" | "xlsx" | "xls" | "csv";
@@ -140,6 +160,12 @@ export interface InvoiceOut {
   extraction_method: ExtractionMethod;
   status: InvoiceStatus;
   corrected: boolean;
+  due_date?: string | null;
+  payment_status?: PaymentStatus;
+  amount_paid?: Money | null;
+  balance_due?: Money | null;
+  paid_at?: string | null;
+  share_token?: string | null;
   line_items: LineItemOut[];
   issues: IssueOut[];
   corrections: CorrectionOut[];
@@ -408,8 +434,48 @@ export interface RecentInvoiceOut {
   total: Money | null;
   currency: string | null;
   status: string;
+  due_date?: string | null;
+  payment_status?: PaymentStatus;
+  amount_paid?: string;
+  balance_due?: string | null;
   issue_count: number;
   extraction_method: string;
+}
+
+export type PaymentStatus = "unpaid" | "partial" | "paid" | "overdue";
+
+export interface PaymentStatsOut {
+  unpaid_count: number;
+  partial_count: number;
+  paid_count: number;
+  overdue_count: number;
+  collected_total: Money;
+  outstanding_total: Money;
+  overdue_total: Money;
+}
+
+export interface ShareLinkOut {
+  share_token: string;
+  invoice_id: string;
+}
+
+export interface PublicInvoiceOut {
+  id: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
+  supplier_name: string | null;
+  customer_name: string | null;
+  subtotal: Money | null;
+  tax: Money | null;
+  total: Money | null;
+  currency: string | null;
+  payment_status: PaymentStatus;
+  amount_paid: Money | null;
+  balance_due: Money | null;
+  paid_at: string | null;
+  filename: string;
+  line_items: LineItemOut[];
 }
 
 export interface ActivityItemOut {
@@ -443,6 +509,7 @@ export interface AnalyticsOut {
   extraction_methods?: Record<string, number>;
   verification_stats?: VerificationStatsOut;
   directory_stats?: DirectoryStatsOut;
+  payment_stats?: PaymentStatsOut;
   recent_invoices?: RecentInvoiceOut[];
   recent_activity?: ActivityItemOut[];
 }
@@ -599,6 +666,65 @@ export interface AIDesignResponse {
   model: string;
 }
 
+export type UserRole = "admin" | "accountant" | "viewer";
+
+export interface WorkspaceOut {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+}
+
+export interface UserOut {
+  id: string;
+  workspace_id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AuthStatusOut {
+  auth_enforced: boolean;
+  has_users: boolean;
+  authenticated: boolean;
+  user: UserOut | null;
+  workspace: WorkspaceOut | null;
+}
+
+export interface AuthTokenOut {
+  access_token: string;
+  token_type: string;
+  user: UserOut;
+  workspace: WorkspaceOut;
+}
+
+export interface ApprovalRuleOut {
+  id: string;
+  workspace_id: string;
+  currency: string;
+  auto_approve_max_amount: Money | null;
+  require_admin_above: Money | null;
+  require_zero_issues: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditLogOut {
+  id: number;
+  workspace_id: string | null;
+  user_id: string | null;
+  user_email: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  detail: string | null;
+  created_at: string;
+}
+
 // ---------------------------------------------------------------- transport
 export class ApiError extends Error {
   constructor(
@@ -633,6 +759,8 @@ function detailMessage(detail: unknown, fallback: string): string {
 function headers(extra?: Record<string, string>): Record<string, string> {
   const h: Record<string, string> = { Accept: "application/json", ...extra };
   if (API_KEY) h["X-API-Key"] = API_KEY;
+  const tok = getAuthToken();
+  if (tok) h.Authorization = `Bearer ${tok}`;
   return h;
 }
 
@@ -676,6 +804,7 @@ async function request<T>(
       headers: headers(opts.json !== undefined ? { "Content-Type": "application/json" } : undefined),
       body: opts.json !== undefined ? JSON.stringify(opts.json) : opts.body,
       signal: opts.signal,
+      credentials: "include",
       cache: "no-store",
     });
   } catch (e) {
@@ -730,6 +859,9 @@ export const api = {
       xhr.open("POST", buildUrl("/api/documents"));
       xhr.setRequestHeader("Accept", "application/json");
       if (API_KEY) xhr.setRequestHeader("X-API-Key", API_KEY);
+      const tok = getAuthToken();
+      if (tok) xhr.setRequestHeader("Authorization", `Bearer ${tok}`);
+      xhr.withCredentials = true;
 
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable && onProgress) {
@@ -766,7 +898,8 @@ export const api = {
     let res: Response;
     try {
       res = await fetch(buildUrl(`/api/documents/${encodeURIComponent(id)}/file`), {
-        headers: API_KEY ? { "X-API-Key": API_KEY } : undefined,
+        headers: headers(),
+        credentials: "include",
         signal,
       });
     } catch (e) {
@@ -831,7 +964,8 @@ export const api = {
     const url = buildUrl("/api/invoices/export", { format, ...params });
     try {
       res = await fetch(url, {
-        headers: API_KEY ? { "X-API-Key": API_KEY } : undefined,
+        headers: headers(),
+        credentials: "include",
         cache: "no-store",
       });
     } catch {
@@ -867,6 +1001,52 @@ export const api = {
     request<SavedCatalogItemOut>("POST", "/api/catalog-items", { json: body }),
   deleteCatalogItem: (id: string) =>
     request<{ deleted: string }>("DELETE", `/api/catalog-items/${encodeURIComponent(id)}`),
+
+  // Auth, Team, Approval Rules & Audit Log
+  authStatus: () => request<AuthStatusOut>("GET", "/api/auth/status"),
+  register: (body: { workspace_name: string; full_name: string; email: string; password: string }) =>
+    request<AuthTokenOut>("POST", "/api/auth/register", { json: body }),
+  login: (body: { email: string; password: string }) =>
+    request<AuthTokenOut>("POST", "/api/auth/login", { json: body }),
+  logout: () => request<{ ok: boolean }>("POST", "/api/auth/logout"),
+  me: () => request<UserOut>("GET", "/api/auth/me"),
+
+  listTeamMembers: () => request<UserOut[]>("GET", "/api/team/members"),
+  createTeamMember: (body: { full_name: string; email: string; password: string; role: UserRole }) =>
+    request<UserOut>("POST", "/api/team/members", { json: body }),
+  updateTeamMember: (id: string, body: { full_name?: string; role?: UserRole; is_active?: boolean; password?: string }) =>
+    request<UserOut>("PATCH", `/api/team/members/${encodeURIComponent(id)}`, { json: body }),
+  deleteTeamMember: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/team/members/${encodeURIComponent(id)}`),
+
+  listApprovalRules: () => request<ApprovalRuleOut[]>("GET", "/api/approval-rules"),
+  saveApprovalRule: (body: {
+    currency: string;
+    auto_approve_max_amount: string | null;
+    require_admin_above: string | null;
+    require_zero_issues: boolean;
+    enabled: boolean;
+  }) => request<ApprovalRuleOut>("POST", "/api/approval-rules", { json: body }),
+  deleteApprovalRule: (id: string) =>
+    request<{ deleted: string }>("DELETE", `/api/approval-rules/${encodeURIComponent(id)}`),
+
+  listAuditLogs: (limit = 50) => request<AuditLogOut[]>("GET", "/api/audit-logs", { query: { limit } }),
+
+  // Payment Lifecycle & Public Client Share Links
+  updateInvoicePayment: (
+    id: string,
+    body: { payment_status?: "unpaid" | "partial" | "paid"; amount_paid?: string | null; due_date?: string | null },
+  ) => request<InvoiceOut>("PATCH", `/api/invoices/${encodeURIComponent(id)}/payment`, { json: body }),
+  createShareLink: (id: string) =>
+    request<ShareLinkOut>("POST", `/api/invoices/${encodeURIComponent(id)}/share`),
+  revokeShareLink: (id: string) =>
+    request<{ revoked: string }>("DELETE", `/api/invoices/${encodeURIComponent(id)}/share`),
+  async getSharedInvoice(token: string): Promise<PublicInvoiceOut> {
+    const res = await fetch(buildUrl(`/api/share/${encodeURIComponent(token)}`), { cache: "no-store" });
+    if (!res.ok) throw await parseError(res);
+    return (await res.json()) as PublicInvoiceOut;
+  },
+  sharedPdfUrl: (token: string) => buildUrl(`/api/share/${encodeURIComponent(token)}/pdf`),
 };
 
 export const isActiveStatus = (s: DocStatus) => s === "queued" || s === "processing";

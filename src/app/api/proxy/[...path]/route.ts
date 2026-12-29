@@ -22,9 +22,13 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   const contentType = req.headers.get("content-type");
   const accept = req.headers.get("accept");
   const reqId = req.headers.get("x-request-id");
+  const authHeader = req.headers.get("authorization");
+  const cookieHeader = req.headers.get("cookie");
   if (contentType) headers.set("content-type", contentType);
   if (accept) headers.set("accept", accept);
   if (reqId) headers.set("x-request-id", reqId);
+  if (authHeader) headers.set("authorization", authHeader);
+  if (cookieHeader) headers.set("cookie", cookieHeader);
   if (SERVER_API_KEY) {
     headers.set("X-API-Key", SERVER_API_KEY);
   } else {
@@ -48,7 +52,7 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
 
   const respHeaders = new Headers();
-  for (const h of ["content-type", "content-disposition", "x-request-id", "retry-after"]) {
+  for (const h of ["content-type", "content-disposition", "x-request-id", "retry-after", "set-cookie"]) {
     const v = upstream.headers.get(h);
     if (v) respHeaders.set(h, v);
   }

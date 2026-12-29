@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, Inter } from "next/font/google";
 import { Sidebar } from "@/components/Nav";
+import { AuthProvider } from "@/components/AuthProvider";
 import { CopilotProvider } from "@/components/CopilotDrawer";
 import { ToastProvider } from "@/components/Toast";
 import { BRAND } from "@/lib/brand";
@@ -34,15 +35,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full bg-paper text-ink-900 antialiased" suppressHydrationWarning>
         <ToastProvider>
-          <CopilotProvider>
-            <a href="#main" className="skip-link">Skip to content</a>
-            <div className="lg:flex lg:min-h-screen">
-              <Sidebar />
-              <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-                <div className="mx-auto w-full max-w-[1440px] px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:py-9">{children}</div>
-              </main>
-            </div>
-          </CopilotProvider>
+          <AuthProvider>
+            <CopilotProvider>
+              <a href="#main" className="skip-link">Skip to content</a>
+              <div className="lg:flex lg:min-h-screen">
+                <Sidebar />
+                <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+                  <div className="mx-auto w-full max-w-[1440px] px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:py-9">{children}</div>
+                </main>
+              </div>
+            </CopilotProvider>
+          </AuthProvider>
         </ToastProvider>
       </body>
     </html>

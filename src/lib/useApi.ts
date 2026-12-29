@@ -21,6 +21,11 @@ export interface ApiState<T> {
 const responseCache = new Map<string, { data: unknown; ts: number }>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 
+export function clearApiCache(): void {
+  responseCache.clear();
+  inFlightRequests.clear();
+}
+
 function fetchDeduped<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
   const existing = inFlightRequests.get(key) as Promise<T> | undefined;
   if (existing) return existing;

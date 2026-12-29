@@ -9,6 +9,7 @@ import { cx } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { Icon, LogoMark, type IconName } from "./Icon";
 import { ThemeToggle } from "./ThemeToggle";
+import { useAuth } from "./AuthProvider";
 
 interface NavLink {
   href: string;
@@ -22,6 +23,7 @@ const LINKS: NavLink[] = [
   { href: "/", label: "Documents", short: "Documents", icon: "inbox" },
   { href: "/cross-verify", label: "Cross-verify", short: "Compare", icon: "compare" },
   { href: "/create", label: "Create invoice", short: "Create", icon: "filePlus" },
+  { href: "/settings", label: "Settings & Security", short: "Settings", icon: "shield" },
 ];
 
 function isActive(href: string, pathname: string | null): boolean {
@@ -195,6 +197,40 @@ function SearchShortcutLink({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function SidebarAccount({ onNavigate }: { onNavigate?: () => void }) {
+  const { user, hasUsers, logout } = useAuth();
+  if (user) {
+    return (
+      <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-side-line bg-white px-2.5 py-2">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-ink-900">{user.full_name}</p>
+          <p className="truncate text-[11px] capitalize text-ink-500">{user.role}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-ink-600 transition hover:bg-ink-100 hover:text-ink-900"
+        >
+          Sign out
+        </button>
+      </div>
+    );
+  }
+  if (!hasUsers) {
+    return (
+      <Link
+        href="/login"
+        onClick={onNavigate}
+        className="mb-2 flex h-9 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+      >
+        <Icon name="shield" size={14} className="shrink-0 text-amber-700" />
+        <span className="truncate">Lock workspace (Login)</span>
+      </Link>
+    );
+  }
+  return null;
+}
+
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
@@ -235,6 +271,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Footer */}
       <div className="mt-auto space-y-0.5 border-t border-side-line px-3 py-3">
+        <SidebarAccount onNavigate={onNavigate} />
         <ThemeToggle />
         <StatusPanel />
         <a
@@ -363,6 +400,8 @@ function MobileNav() {
 // ------------------------------------------------------------------ shell
 
 export function Sidebar() {
+  const pathname = usePathname();
+  if (pathname === "/login" || pathname?.startsWith("/share/")) return null;
   return (
     <>
       <SlashToSearch />
